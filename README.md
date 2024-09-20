@@ -1,20 +1,13 @@
 # qery.ai
-Answer any question with AI.
 
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
-
-Command used:
-```
-npx create-next-app@latest qery.ai --typescript --tailwind --eslint --app --src-dir
-```
-> Note: After running the above command, select `No` when you see the message: `Would you like to customize the default import alias (@/*)? No/Yes`
+Answer anything with AI.
 
 
 ## Getting Started
 
-- First, clone the repository from Github:
+- First, clone the repository from Github using the command:
     ```
-    git@github.com:QeryAI/qery.ai.git
+    git clone git@github.com:QeryAI/qery.ai.git
     ```
 - Install all dependencies:
     ```
@@ -39,12 +32,15 @@ npx create-next-app@latest qery.ai --typescript --tailwind --eslint --app --src-
 - You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
 
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
-
 ## Learn More
 
-To learn more about Next.js, take a look at the following resources:
-
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
-
+This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+> Note:
+ - This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+ - This project uses the latest Next.js App router and written with TypeScript and styled with TailwindCSS.
+ Command used to bootstrap the project:
+   ```
+   npx create-next-app@latest qery.ai --typescript --tailwind --eslint --app --src-dir
+   ```
+ - After running the above command, select `No` when you see the message: `Would you like to customize the default import alias (@/*)? No/Yes`
+ - The project also uses Shadcn to create reusable components initialized using the command `npx shadcn@latest init`
