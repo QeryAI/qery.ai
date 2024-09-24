@@ -26,11 +26,13 @@ export default function LandingPage() {
         <span className="sm:inline block">Intelligence</span>
       </h1>
       <h2 className="text-lg sm:text-xl md:text-2xl mb-4">
-        Ask AI to answer any question you have</h2>
+        Answer anything with AI
+      </h2>
       <Link href="/search">
-        <Button variant="outline" className="flex items-center rounded dark:bg-transparent">
-        <PlusIcon className="mr-1 h-4 w-4" />
-          Start a new Search</Button>
+        <Button variant="outline" className="flex items-center rounded-md dark:bg-transparent">
+          <PlusIcon className="mr-1 h-4 w-4" />
+          Start a new search
+        </Button>
       </Link>
     </div>
   )

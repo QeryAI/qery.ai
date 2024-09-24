@@ -28,7 +28,7 @@ export default function RootLayout({
         >
           <div className="flex flex-col min-h-screen bg-background text-foreground">
             <Navbar />
-            <main className="flex-grow flex items-center justify-center">
+            <main className="flex flex-grow items-center justify-center">
               {children}
             </main>
             <Footer />
