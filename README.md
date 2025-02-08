@@ -2,7 +2,7 @@
 Answer anything with AI.
 
 
-## Getting Started
+## Local Development Setup
 - First, clone the repository from Github using the command:
     ```
     git clone git@github.com:QeryAI/qery.ai.git

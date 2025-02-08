@@ -29,7 +29,7 @@ export default function LandingPage() {
         Answer anything with AI
       </h2>
       <Link href="/search">
-        <Button variant="outline" className="flex items-center rounded-md dark:bg-transparent">
+        <Button variant="outline" className="flex items-center rounded-lg dark:bg-transparent">
           <PlusIcon className="mr-1 h-4 w-4" />
           Start a new search
         </Button>
