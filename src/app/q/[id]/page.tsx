@@ -43,30 +43,33 @@ export default function SearchResultPage() {
       try {
         // Fetch search results
         const searchResults = await searchExa(query)
+        console.log("searchResults: ", searchResults)
         setSearchState(prev => ({
           ...prev,
           results: searchResults.results.map(result => ({
             ...result,
+            title: result.title || '',
             source: new URL(result.url).hostname
-          }))
+          })) as SearchResult[]
         }))
 
-        // Generate summary
-        const topSources = searchResults.results
+        // Generate summary from top sources text
+        const topSourcesText = searchResults.results
           .slice(0, 5)
           .map(result => result.text)
           .join("\n\n")
 
         const summaryResponse = await chatWithOpenAI(
-          `Summarize the following information:\n\n${topSources}`
+          `Summarize the following information:\n\n${topSourcesText}`
         )
 
         setSearchState({
           status: 'success',
           results: searchResults.results.map(result => ({
             ...result,
+            title: result.title || '',
             source: new URL(result.url).hostname
-          })),
+          })) as SearchResult[],
           summary: summaryResponse.content
         })
 

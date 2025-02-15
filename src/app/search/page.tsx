@@ -47,7 +47,7 @@ export default function SearchPage() {
           />
           <div className="absolute top-1 right-1 flex flex-col">
             <Button 
-              variant="ghost" 
+              variant="secondary" 
               size="icon" 
               type="submit"
               disabled={isSubmitting} 
@@ -55,8 +55,8 @@ export default function SearchPage() {
             >
               <Search className="h-5 w-5" />
             </Button>
-            <Button variant="ghost" size="icon" className="rounded-lg">
-              <Paperclip className="h-5 w-5" />
+            <Button variant="ghost" size="icon" className="rounded-lg mt-1">
+              <Paperclip className="h-4 w-4" />
             </Button>
           </div>
         </form>

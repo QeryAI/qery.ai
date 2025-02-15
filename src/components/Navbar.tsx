@@ -38,7 +38,7 @@ const Navbar = () => {
           <Link href="/search">
             <Button variant="outline" className="flex items-center rounded-lg dark:bg-transparent">
               <PlusIcon className="mr-1 h-4 w-4" />
-                New search
+                New Search
             </Button>
           </Link>
         )}
