@@ -1,14 +1,15 @@
 "use client"
 
-import { useEffect, useState } from 'react'
+import { useEffect, useState } from "react"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Input } from "@/components/ui/input"
 import { Button } from "@/components/ui/button"
 import { Search, ExternalLink } from "lucide-react"
-import { searchExa } from '@/actions/exa-actions'
-import { chatWithOpenAI } from '@/actions/openai-actions'
-import { useSearchParams } from 'next/navigation'
+import { searchExa } from "@/actions/exa-actions"
+import { chatWithOpenAI } from "@/actions/openai-actions"
+import { useSearchParams } from "next/navigation"
+
 
 interface SearchResult {
   text: string;
@@ -22,6 +23,7 @@ interface SearchState {
   results: SearchResult[] | null;
   summary: string | null;
 }
+
 
 export default function SearchResultPage() {
   const searchParams = useSearchParams()
@@ -182,4 +184,4 @@ export default function SearchResultPage() {
       </div>
     </div>
   )
-} 
+}
