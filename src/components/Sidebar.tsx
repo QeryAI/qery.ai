@@ -48,7 +48,7 @@ export default function Sidebar() {
       </SheetTrigger>
       <SheetContent
         side="left"
-        className="p-0 bg-background transition-opacity duration-300 sm:max-w-[80%] md:max-w-[300px] lg:max-w-[25%]"
+        className="p-0 bg-background transition-opacity duration-300 sm:max-w-[50%] md:max-w-[33%] lg:max-w-[25%]"
       >
         <div className={`h-full transition-opacity duration-300 ${isContentOpaque ? 'opacity-100' : 'opacity-0'}`}>
           <div className="h-16 p-4 flex items-center">
