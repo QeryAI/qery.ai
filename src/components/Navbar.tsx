@@ -8,7 +8,7 @@ import { Sheet, SheetTrigger } from "@/components/ui/sheet"
 
 const Navbar = () => {
   return (
-    <nav className="fixed top-0 left-0 right-0 z-50 flex items-center bg-transparent">
+    <nav className="fixed top-0 left-0 right-0 z-50 flex items-center bg-background">
       <div className="container mx-auto px-4 flex items-center justify-between h-16">
         <div className="flex items-center">
           <Sheet>
