@@ -1,9 +1,9 @@
 "use client"
 
 import { useState } from 'react'
-import { Button } from "@/components/ui/button"
-import { Textarea } from "@/components/ui/textarea"
-import { Search, Paperclip } from "lucide-react"
+import { Button } from '@/components/ui/button'
+import { Textarea } from '@/components/ui/textarea'
+import { Search, Paperclip } from 'lucide-react'
 import { v4 as uuidv4 } from 'uuid'
 import { useRouter } from 'next/navigation'
 
@@ -38,24 +38,24 @@ export default function SearchPage() {
         <form onSubmit={handleSubmit} className="w-full max-w-lg relative">
           <Textarea
             placeholder="Start typing here..."
-            className="w-full p-4 pr-12 rounded-xl resize-none"
+            className="w-full p-4 pr-12 rounded-2xl resize-none bg-secondary/40 dark:bg-secondary/30"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             disabled={isSubmitting}
             autoFocus
             rows={Math.max(3, query.split('\n').length)}
           />
-          <div className="absolute top-1 right-1 flex flex-col">
+          <div className="absolute top-2 right-2 flex flex-col">
             <Button 
               variant="secondary" 
               size="icon" 
               type="submit"
               disabled={isSubmitting} 
-              className="rounded-lg"
+              className="rounded-xl bg-zinc-300 hover:bg-zinc-200"
             >
               <Search className="h-5 w-5" />
             </Button>
-            <Button variant="ghost" size="icon" className="rounded-lg mt-1">
+            <Button variant="ghost" size="icon" className="rounded-lg">
               <Paperclip className="h-4 w-4" />
             </Button>
           </div>

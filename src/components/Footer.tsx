@@ -1,8 +1,8 @@
-'use client'
-import { useState } from 'react'
-import Link from 'next/link'
-import { usePathname } from 'next/navigation'
-import { MoreVertical, Mail, Twitter, Github, Info, Contact, HelpCircle, FileText } from 'lucide-react'
+"use client"
+import { useState } from "react"
+import Link from "next/link"
+import { usePathname } from "next/navigation"
+import { MoreVertical, Mail, Twitter, Github, Info, Contact, HelpCircle, FileText } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import {
   DropdownMenu,
@@ -16,9 +16,9 @@ const Footer = () => {
   const [isOpen, setIsOpen] = useState(false)
   
   return (
-    <footer className="bottom-0 left-0 right-0 z-50 bg-transparent">
+    <footer className="fixed bottom-0 left-0 right-0 z-50 bg-transparent md:flex hidden">
       <div className="container mx-auto px-4 py-2">
-        {pathname === '/' ? (
+        {pathname === "/" ? (
           <div className="flex justify-between items-center text-sm">
             <div className="flex-1 flex justify-end items-center space-x-4">
               <a href="mailto:mail@qery.ai">
