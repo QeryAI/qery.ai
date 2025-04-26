@@ -2,7 +2,7 @@
 
 import { useState, useRef } from 'react'
 import { Button } from '@/components/ui/button'
-import { Textarea } from '@/components/ui/textarea'
+import TextareaAutosize from 'react-textarea-autosize'
 import { SendHorizonal, Paperclip, Globe } from 'lucide-react'
 import { v4 as uuidv4 } from 'uuid'
 import { useRouter } from 'next/navigation'
@@ -46,20 +46,21 @@ export default function SearchPage() {
   return (
     <>
       <div className="flex flex-col flex-grow items-center justify-center p-8 text-center">
-        <h1 className="text-2xl md:text-3xl font-bold mb-4 md:whitespace-nowrap">
+        <h1 className="text-2xl md:text-3xl mb-4 md:whitespace-nowrap">
           Ask anything
         </h1>
         <form onSubmit={handleSubmit} className="w-full max-w-xl relative">
-          <Textarea
+          <TextareaAutosize
             placeholder="Start typing here..."
             className="w-full p-4 pb-12 rounded-3xl resize-none bg-secondary/40 dark:bg-secondary/30"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             disabled={isSubmitting}
             autoFocus
-            rows={Math.max(2, query.split('\n').length)}
+            minRows={2}
+            maxRows={16}
           />
-          <div className="absolute bottom-2 right-2 flex items-center gap-1">
+          <div className="absolute bottom-4 right-2 flex items-center gap-1">
             <input
               type="file"
               ref={fileInputRef}
