@@ -1,11 +1,18 @@
 "use client"
 
-import { useState, useRef } from 'react'
-import { Button } from '@/components/ui/button'
-import TextareaAutosize from 'react-textarea-autosize'
-import { Brain, SendHorizonal, Paperclip, Globe, ChevronsUpDown } from 'lucide-react'
-import { v4 as uuidv4 } from 'uuid'
-import { useRouter } from 'next/navigation'
+import { useState, useRef } from "react"
+import { Button } from "@/components/ui/button"
+import TextareaAutosize from "react-textarea-autosize"
+import { Brain, SendHorizonal, Paperclip, Globe, ChevronsUpDown } from "lucide-react"
+import { v4 as uuidv4 } from "uuid"
+import { useRouter } from "next/navigation"
+
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipProvider,
+  TooltipTrigger
+} from "@/components/ui/tooltip"
 
 import {
   DropdownMenu,
@@ -29,6 +36,7 @@ const models = [
 
 export default function SearchPage() {
   const router = useRouter()
+  const [isTextareaFocused, setIsTextareaFocused] = useState(false);
   const [query, setQuery] = useState("")
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [isGlobeEnabled, setIsGlobeEnabled] = useState(false)
@@ -71,7 +79,14 @@ export default function SearchPage() {
           Ask anything
         </h1>
         <form onSubmit={handleSubmit} className="w-full max-w-2xl mx-auto relative">
-          <div className="w-full flex flex-col rounded-3xl bg-secondary/40 dark:bg-secondary/30 p-2 flex flex-col gap-1 border border-neutral-200 dark:border-neutral-800">
+          <div
+            className={`w-full flex flex-col rounded-3xl bg-secondary/40 dark:bg-secondary/30 p-2 flex flex-col gap-1 border transition-all duration-200 ${
+              isTextareaFocused
+                ? "border-[hsl(var(--border-focus))]"
+                : "border-neutral-200 dark:border-neutral-800"
+              }`
+            }
+          >
             <TextareaAutosize
               placeholder="Start typing here..."
               className="w-full p-2 rounded resize-none bg-transparent text-sm text-base text-white placeholder:text-muted-foreground border-none"
@@ -82,6 +97,8 @@ export default function SearchPage() {
               autoFocus
               minRows={2}
               maxRows={10}
+              onFocus={() => setIsTextareaFocused(true)}
+              onBlur={() => setIsTextareaFocused(false)}
             />
             {/* Control Bar: Select Model, Search mode, Attachments and Submit Button */}
             <div className="flex flex-row items-center gap-1 justify-between flex-wrap pt-10">
@@ -101,12 +118,32 @@ export default function SearchPage() {
                     ))}
                   </DropdownMenuContent>
                 </DropdownMenu>
-                <a
-                  onClick={() => setIsGlobeEnabled(!isGlobeEnabled)} 
-                  className={`hover:text-blue-400 ${isGlobeEnabled ? 'text-primary' : 'text-muted-foreground'}`}
-                >
-                  <Globe className="h-4 w-4" />
-                </a>
+                <TooltipProvider>
+                  <Tooltip>
+                    <TooltipTrigger asChild>
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        type="button"
+                        onClick={() => setIsGlobeEnabled(!isGlobeEnabled)}
+                        className={`rounded-xl h-8 w-8 transition-colors
+                          ${isGlobeEnabled
+                            ? "bg-blue-100 dark:bg-blue-900/30 text-blue-500 dark:text-blue-400 hover:text-neutral-400 dark:hover:text-neutral-400"
+                            : "text-muted-foreground hover:text-blue-500 dark:hover:text-blue-400"}
+                        `}
+                      >
+                        <Globe className="h-4 w-4 p-0 transition-colors" />
+                      </Button>
+                    </TooltipTrigger>
+                    <TooltipContent
+                      side="bottom"
+                      className="px-3 py-2 text-xs font-small bg-zinc-800/80 dark:bg-zinc-700/80 text-zinc-200 rounded-lg shadow-lg border-none"
+                    >
+                      {isGlobeEnabled ? "Disable Web Search" : "Enable Web Search"}
+                    </TooltipContent>
+                  </Tooltip>
+                </TooltipProvider>
+
               </div>
               <div className="absolute bottom-2 right-2 flex items-center gap-1">
                 <input

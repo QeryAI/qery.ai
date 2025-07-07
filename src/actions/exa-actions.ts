@@ -14,5 +14,4 @@ export async function searchExa(query: string) {
     });
 
     return result;
-
 }
