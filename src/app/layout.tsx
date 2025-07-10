@@ -6,6 +6,7 @@ import { AuthProvider } from "@/components/auth-provider"
 import Navbar from "@/components/Navbar"
 import Footer from "@/components/Footer"
 import Sidebar from "@/components/Sidebar"
+import { InitialQueryProvider } from "@/context/InitialQueryContext";
 
 const inter = Inter({ subsets: ["latin"] })
 
@@ -29,14 +30,16 @@ export default function RootLayout({
           disableTransitionOnChange
         >
           <AuthProvider>
-            <div className="flex flex-col min-h-screen bg-background text-foreground">
-              <Navbar />
-              <Sidebar />
-              <main className="flex flex-grow items-center justify-center">
-                {children}
-              </main>
-              <Footer />
-            </div>
+            <InitialQueryProvider>
+              <div className="flex flex-col min-h-screen bg-background text-foreground">
+                <Navbar />
+                <Sidebar />
+                <main className="flex flex-grow items-center justify-center">
+                  {children}
+                </main>
+                <Footer />
+              </div>
+            </InitialQueryProvider>
           </AuthProvider>
         </ThemeProvider>
       </body>
