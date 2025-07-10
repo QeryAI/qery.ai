@@ -1,187 +1,328 @@
 "use client"
 
-import { useEffect, useState } from "react"
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
-import { Skeleton } from "@/components/ui/skeleton"
-import { Input } from "@/components/ui/input"
+import type React from "react"
+
+import { useEffect, useRef } from "react"
+import { useInitialQuery } from "@/context/InitialQueryContext"
+import { useChat } from "@ai-sdk/react"
+import TextareaAutosize from "react-textarea-autosize"
+import { SendHorizonal, Globe, Paperclip, ChevronsUpDown } from "lucide-react"
 import { Button } from "@/components/ui/button"
-import { Search, ExternalLink } from "lucide-react"
-import { searchExa } from "@/actions/exa-actions"
-import { chatWithOpenAI } from "@/actions/openai-actions"
-import { useSearchParams } from "next/navigation"
+import { Skeleton } from "@/components/ui/skeleton"
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip"
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
+import { useState } from "react"
 
+const models = [
+  // xAI Models
+  { label: "Grok 3", value: "grok-3", provider: "xAI" },
+  { label: "Grok 2", value: "grok-2", provider: "xAI" },
 
-interface SearchResult {
-  text: string;
-  url: string;
-  title: string;
-  source: string;
-}
+  // OpenAI Models
+  { label: "GPT-4o", value: "gpt-4o", provider: "OpenAI" },
+  { label: "GPT-4o Mini", value: "gpt-4o-mini", provider: "OpenAI" },
+  { label: "GPT-4 Turbo", value: "gpt-4-turbo", provider: "OpenAI" },
+  { label: "GPT-3.5 Turbo", value: "gpt-3.5-turbo", provider: "OpenAI" },
 
-interface SearchState {
-  status: 'loading' | 'error' | 'success';
-  results: SearchResult[] | null;
-  summary: string | null;
-}
+  // Anthropic Models
+  { label: "Claude 3.5 Sonnet", value: "claude-3-5-sonnet-20241022", provider: "Anthropic" },
+  { label: "Claude 3.5 Haiku", value: "claude-3-5-haiku-20241022", provider: "Anthropic" },
+  { label: "Claude 3 Opus", value: "claude-3-opus-20240229", provider: "Anthropic" },
 
+  // Mistral Models
+  { label: "Mistral Large", value: "mistral-large-latest", provider: "Mistral" },
+  { label: "Mistral Small", value: "mistral-small-latest", provider: "Mistral" },
 
-export default function SearchResultPage() {
-  const searchParams = useSearchParams()
-  const query = searchParams.get('query') || ''
-  const [searchState, setSearchState] = useState<SearchState>({
-    status: 'loading',
-    results: null,
-    summary: null
-  })
-  const [followUpQuery, setFollowUpQuery] = useState("")
+  // DeepSeek Models
+  { label: "DeepSeek Chat", value: "deepseek-chat", provider: "DeepSeek" },
+  { label: "DeepSeek Coder", value: "deepseek-coder", provider: "DeepSeek" },
+]
 
-  useEffect(() => {
-    const fetchData = async () => {
-      if (!query) {
-        setSearchState(prev => ({ ...prev, status: 'error' }))
-        return
-      }
+// Simple markdown renderer for basic formatting
+const renderMarkdown = (text: string) => {
+  // Handle bold text **text**
+  const boldRegex = /\*\*(.*?)\*\*/g
+  const parts = text.split(boldRegex)
 
-      try {
-        // Fetch search results
-        const searchResults = await searchExa(query)
-        console.log("searchResults: ", searchResults)
-        setSearchState(prev => ({
-          ...prev,
-          results: searchResults.results.map(result => ({
-            ...result,
-            title: result.title || '',
-            source: new URL(result.url).hostname
-          })) as SearchResult[]
-        }))
-
-        // Generate summary from top sources text
-        const topSourcesText = searchResults.results
-          .slice(0, 5)
-          .map(result => result.text)
-          .join("\n\n")
-
-        const summaryResponse = await chatWithOpenAI(
-          `Summarize the following information:\n\n${topSourcesText}`
-        )
-
-        setSearchState({
-          status: 'success',
-          results: searchResults.results.map(result => ({
-            ...result,
-            title: result.title || '',
-            source: new URL(result.url).hostname
-          })) as SearchResult[],
-          summary: summaryResponse.content
-        })
-
-      } catch (error) {
-        console.error('Error fetching data:', error)
-        setSearchState(prev => ({
-          ...prev,
-          status: 'error'
-        }))
-      }
+  return parts.map((part, index) => {
+    if (index % 2 === 1) {
+      // This is bold text
+      return <strong key={index}>{part}</strong>
     }
+    // Handle line breaks
+    return part.split("\n").map((line, lineIndex, array) => (
+      <span key={`${index}-${lineIndex}`}>
+        {line}
+        {lineIndex < array.length - 1 && <br />}
+      </span>
+    ))
+  })
+}
 
-    fetchData()
-  }, [query])
+export default function Chat() {
+  const { initialQuery } = useInitialQuery()
+  const [isTextareaFocused, setIsTextareaFocused] = useState(false)
+  const [isGlobeEnabled, setIsGlobeEnabled] = useState(false)
+  const [selectedModel, setSelectedModel] = useState(models[2].value) // Default to GPT-4o
+  const fileInputRef = useRef<HTMLInputElement>(null)
+  const chatBottomRef = useRef<HTMLDivElement>(null)
 
-  if (searchState.status === 'error') {
-    return (
-      <div className="container mx-auto px-4 pt-20">
-        <div className="max-w-3xl mx-auto">
-          <h1 className="text-2xl mb-4">{query}</h1>
-          <Card className="p-8 text-center">
-            <h2 className="text-xl font-semibold">There was an error!</h2>
-          </Card>
-        </div>
-      </div>
-    )
+  console.log("🎯 Chat component rendered")
+  console.log("📝 Initial query:", initialQuery)
+
+  const { messages, input, handleInputChange, handleSubmit, isLoading, append, error } = useChat({
+    api: "/api/chat",
+    body: {
+      webSearch: isGlobeEnabled,
+      model: selectedModel,
+    },
+    onFinish: (message) => {
+      console.log("✅ Chat finished with message:", message)
+      // Scroll to bottom when response is complete
+      chatBottomRef.current?.scrollIntoView({ behavior: "smooth" })
+    },
+    onError: (error) => {
+      console.error("❌ Chat error:", error)
+    },
+    onResponse: (response) => {
+      console.log("📡 Chat response received:", response.status, response.statusText)
+      console.log("📡 Response headers:", Object.fromEntries(response.headers.entries()))
+    },
+  })
+
+  console.log("💬 Current messages:", messages)
+  console.log("⏳ Is loading:", isLoading)
+  console.log("❌ Error:", error)
+
+  // Check if there are any assistant messages
+  const hasAssistantMessages = messages.some((message) => message.role === "assistant")
+
+  // Send initial query when component mounts
+  useEffect(() => {
+    console.log("🔄 useEffect triggered - initialQuery:", initialQuery, "messages.length:", messages.length)
+
+    if (initialQuery && messages.length === 0) {
+      console.log("🚀 Sending initial query:", initialQuery)
+
+      // Use append to add the message and trigger the API call
+      // This is the correct way according to AI SDK docs
+      const messageContent = initialQuery.trim()
+
+      console.log("📤 Using append to send message:", messageContent)
+
+      // The append function from useChat automatically handles the API call
+      append({
+        role: "user",
+        content: messageContent,
+      })
+    }
+  }, [initialQuery, messages.length, append])
+
+  // Auto-scroll to bottom when new messages arrive
+  useEffect(() => {
+    console.log("📜 Messages updated, scrolling to bottom")
+    chatBottomRef.current?.scrollIntoView({ behavior: "smooth" })
+  }, [messages])
+
+  const handleFileUpload = () => {
+    fileInputRef.current?.click()
   }
 
+  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const files = e.target.files
+    if (files) {
+      console.log("📁 Files selected:", files)
+    }
+  }
+
+  const onSubmit = (e: React.FormEvent) => {
+    e.preventDefault()
+    console.log("📝 Form submitted with input:", input)
+
+    if (!input.trim() || isLoading) {
+      console.log("⚠️ Form submission blocked - empty input or loading")
+      return
+    }
+
+    console.log("📤 Submitting form with data:", { webSearch: isGlobeEnabled, model: selectedModel })
+
+    handleSubmit(e, {
+      data: { webSearch: isGlobeEnabled, model: selectedModel },
+    })
+  }
+
+  // Group models by provider for better organization
+  const groupedModels = models.reduce(
+    (acc, model) => {
+      if (!acc[model.provider]) {
+        acc[model.provider] = []
+      }
+      acc[model.provider].push(model)
+      return acc
+    },
+    {} as Record<string, typeof models>,
+  )
+
   return (
-    <div className="container mx-auto px-4 pt-20">
-      <div className="max-w-3xl mx-auto space-y-6">
-        {/* Query */}
-        <h1 className="text-2xl">{query}</h1>
-
-        {/* Sources section */}
-        <div className="space-y-2">
-          <div className="flex items-center gap-2">
-            <span className="inline-flex items-center justify-center rounded-lg bg-primary/10 p-1">
-              <svg className="h-5 w-5" viewBox="0 0 24 24">
-                <path fill="currentColor" d="M12 9a3 3 0 0 0-3 3a3 3 0 0 0 3 3a3 3 0 0 0 3-3a3 3 0 0 0-3-3m0 8a5 5 0 0 1-5-5a5 5 0 0 1 5-5a5 5 0 0 1 5 5a5 5 0 0 1-5 5m0-12.5C7 4.5 2.73 7.61 1 12c1.73 4.39 6 7.5 11 7.5s9.27-3.11 11-7.5c-1.73-4.39-6-7.5-11-7.5Z"/>
-              </svg>
-            </span>
-            <h2 className="font-semibold">Sources</h2>
-          </div>
-
-          <div className="overflow-x-auto pb-4">
-            <div className="flex space-x-4">
-              {searchState.status === 'loading' ? (
-                Array(4).fill(0).map((_, i) => (
-                  <Card key={i} className="w-[300px] flex-shrink-0">
-                    <CardHeader className="p-4 pb-2">
-                      <Skeleton className="h-4 w-24 mb-2" />
-                    </CardHeader>
-                    <CardContent className="p-4 pt-2">
-                      <Skeleton className="h-4 w-full mb-2" />
-                      <Skeleton className="h-4 w-full mb-2" />
-                      <Skeleton className="h-4 w-2/3" />
-                    </CardContent>
-                  </Card>
-                ))
+    <div className="flex flex-col w-full max-w-2xl mx-auto stretch h-[100dvh]">
+      {/* Messages */}
+      <div className="flex-1 overflow-y-auto pb-36 pt-24 px-4">
+        {messages.map((message) => {
+          console.log("🎨 Rendering message:", message)
+          return (
+            <div key={message.id} className="mb-8">
+              {message.role === "user" ? (
+                <div className="flex justify-end">
+                  <div className="bg-secondary prose prose-gray dark:prose-invert rounded-2xl px-4 py-3 max-w-[80%] break-words">
+                    {message.content}
+                  </div>
+                </div>
               ) : (
-                searchState.results?.map((result, index) => (
-                  <Card key={index} className="w-[300px] flex-shrink-0 hover:bg-muted/50">
-                    <CardHeader className="p-4 pb-2">
-                      <CardTitle className="text-sm font-medium">
-                        <a 
-                          href={result.url} 
-                          target="_blank" 
-                          rel="noopener noreferrer"
-                          className="flex items-center gap-2 hover:text-blue-500"
-                        >
-                          {result.source}
-                          <ExternalLink className="h-4 w-4" />
-                        </a>
-                      </CardTitle>
-                    </CardHeader>
-                    <CardContent className="p-4 pt-2">
-                      <p className="text-sm line-clamp-4">{result.text}</p>
-                    </CardContent>
-                  </Card>
-                ))
+                <div className="flex justify-start">
+                  <div className="max-w-none w-full prose prose-gray dark:prose-invert">
+                    <div className="text-foreground leading-relaxed">{renderMarkdown(message.content)}</div>
+                  </div>
+                </div>
               )}
             </div>
-          </div>
-        </div>
+          )
+        })}
 
-        {/* Answer section */}
-        <div className="space-y-2">
-          <div className="flex items-center gap-2">
-            <span className="inline-flex items-center justify-center rounded-lg bg-primary/10 p-1">
-              <svg className="h-5 w-5" viewBox="0 0 24 24">
-                <path fill="currentColor" d="M12 3L1 9l11 6l11-6l-11-6M5 13.18v4L12 21l7-3.82v-4L12 17l-7-3.82Z"/>
-              </svg>
-            </span>
-            <h2 className="font-semibold">Answer</h2>
-          </div>
-
-          {searchState.status === 'loading' ? (
-            <div className="space-y-2">
+        {/* Loading skeleton - only show when loading AND no assistant messages have started streaming yet */}
+        {isLoading && !hasAssistantMessages && (
+          <div className="flex justify-start mb-8">
+            <div className="w-full max-w-none space-y-3">
               <Skeleton className="h-4 w-full" />
-              <Skeleton className="h-4 w-5/6" />
-              <Skeleton className="h-4 w-4/6" />
+              <Skeleton className="h-4 w-[90%]" />
+              <Skeleton className="h-4 w-[75%]" />
+              <Skeleton className="h-4 w-[85%]" />
+              <Skeleton className="h-4 w-[60%]" />
             </div>
-          ) : (
-            <div className="text-sm leading-6">
-              {searchState.summary}
+          </div>
+        )}
+
+        {/* Error display */}
+        {error && (
+          <div className="flex justify-start mb-8">
+            <div className="bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 rounded-lg px-4 py-3 max-w-[80%]">
+              <div className="text-red-700 dark:text-red-300">
+                <strong>Error:</strong> {error.message}
+              </div>
             </div>
-          )}
-        </div>
+          </div>
+        )}
+
+        <div ref={chatBottomRef} />
       </div>
+
+      {/* Fixed input form - Higher z-index than footer */}
+      <form
+        onSubmit={onSubmit}
+        className="w-full fixed bottom-0 left-0 right-0 flex justify-center bg-transparent z-50"
+        style={{ paddingBottom: "env(safe-area-inset-bottom)" }}
+      >
+        <div
+          className={`w-full max-w-2xl flex flex-col rounded-3xl bg-secondary/40 dark:bg-secondary/30 p-2 gap-1 border transition-all duration-200 m-4 ${
+            isTextareaFocused ? "border-[hsl(var(--border-focus))]" : "border-neutral-200 dark:border-neutral-800"
+          }`}
+        >
+          <TextareaAutosize
+            placeholder="Ask a follow-up question..."
+            className="w-full p-2 rounded resize-none bg-transparent text-base text-foreground placeholder:text-muted-foreground border-none focus:outline-none relative"
+            style={{ width: "100%" }}
+            value={input}
+            onChange={handleInputChange}
+            minRows={1}
+            maxRows={10}
+            onFocus={() => setIsTextareaFocused(true)}
+            onBlur={() => setIsTextareaFocused(false)}
+            disabled={isLoading}
+          />
+
+          {/* Control Bar */}
+          <div className="flex flex-row items-center gap-1 justify-between flex-wrap pt-2">
+            <div className="flex items-center gap-1 px-2">
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <Button
+                    variant="ghost"
+                    className="text-sm font-normal border-none flex items-center rounded-xl pl-2 pr-1 h-8"
+                  >
+                    {models.find((m) => m.value === selectedModel)?.label}
+                    <ChevronsUpDown className="ml-1 h-4 w-4" />
+                  </Button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent className="min-w-[200px] max-h-[300px] overflow-y-auto">
+                  {Object.entries(groupedModels).map(([provider, providerModels]) => (
+                    <div key={provider}>
+                      <div className="px-2 py-1.5 text-sm font-semibold text-muted-foreground">{provider}</div>
+                      {providerModels.map((model) => (
+                        <DropdownMenuItem
+                          key={model.value}
+                          onClick={() => setSelectedModel(model.value)}
+                          className="pl-4"
+                        >
+                          {model.label}
+                        </DropdownMenuItem>
+                      ))}
+                    </div>
+                  ))}
+                </DropdownMenuContent>
+              </DropdownMenu>
+
+              <TooltipProvider>
+                <Tooltip>
+                  <TooltipTrigger asChild>
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      type="button"
+                      onClick={() => setIsGlobeEnabled(!isGlobeEnabled)}
+                      className={`rounded-xl h-8 w-8 transition-colors
+                        ${
+                          isGlobeEnabled
+                            ? "bg-blue-100 dark:bg-blue-900/30 text-blue-500 dark:text-blue-400"
+                            : "text-muted-foreground hover:text-blue-500 dark:hover:text-blue-400"
+                        }
+                      `}
+                    >
+                      <Globe className="h-4 w-4" />
+                    </Button>
+                  </TooltipTrigger>
+                  <TooltipContent
+                    side="bottom"
+                    className="px-3 py-2 text-xs bg-zinc-800/80 dark:bg-zinc-700/80 text-zinc-200 rounded-lg shadow-lg border-none"
+                  >
+                    {isGlobeEnabled ? "Disable Web Search" : "Enable Web Search"}
+                  </TooltipContent>
+                </Tooltip>
+              </TooltipProvider>
+            </div>
+
+            <div className="flex items-center gap-1">
+              <input type="file" ref={fileInputRef} onChange={handleFileChange} className="hidden" multiple />
+              <Button
+                variant="ghost"
+                size="icon"
+                type="button"
+                onClick={handleFileUpload}
+                className="rounded-xl h-8 w-8"
+              >
+                <Paperclip className="h-4 w-4" />
+              </Button>
+              <Button
+                variant="secondary"
+                size="icon"
+                type="submit"
+                disabled={isLoading || !input.trim()}
+                className="rounded-2xl bg-zinc-300 hover:bg-zinc-200 dark:bg-zinc-600 dark:hover:bg-zinc-500"
+              >
+                <SendHorizonal className="h-5 w-5" />
+              </Button>
+            </div>
+          </div>
+        </div>
+      </form>
     </div>
   )
 }
