@@ -172,16 +172,20 @@ Based on these search results, please provide a comprehensive answer to the user
     return response
   } catch (error) {
     console.error("❌ Chat API error:", error)
-    console.error("📊 Error details:", {
-      name: error.name,
-      message: error.message,
-      stack: error.stack,
-    })
+    if (error instanceof Error) {
+      console.error("📊 Error details:", {
+        name: error.name,
+        message: error.message,
+        stack: error.stack,
+      })
+    } else {
+      console.error("📊 Error details:", error)
+    }
 
     return new Response(
       JSON.stringify({
         error: "Failed to process request",
-        details: error.message,
+        details: error instanceof Error ? error.message : String(error),
       }),
       {
         status: 500,

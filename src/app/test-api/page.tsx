@@ -49,7 +49,9 @@ export default function TestApiPage() {
       }
     } catch (error) {
       console.error("🧪 Test API call failed:", error)
-      setResponse(`Error: ${error.message}`)
+      const errorMessage =
+        error instanceof Error ? error.message : String(error)
+      setResponse(`Error: ${errorMessage}`)
     } finally {
       setIsLoading(false)
     }
