@@ -2,16 +2,15 @@
 
 import type React from "react"
 
-import { useEffect, useRef } from "react"
+import { useEffect, useRef, useState } from "react"
 import { useInitialQuery } from "@/context/InitialQueryContext"
 import { useChat } from "@ai-sdk/react"
 import TextareaAutosize from "react-textarea-autosize"
-import { SendHorizonal, Globe, Paperclip, ChevronsUpDown } from "lucide-react"
+import { SendHorizonal, Globe, Paperclip, ChevronsUpDown, MoreVertical, Mail, Github, Info, HelpCircle, FileText } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
-import { useState } from "react"
 
 const models = [
   // xAI Models
@@ -66,6 +65,7 @@ export default function Chat() {
   const [selectedModel, setSelectedModel] = useState(models[2].value) // Default to GPT-4o
   const fileInputRef = useRef<HTMLInputElement>(null)
   const chatBottomRef = useRef<HTMLDivElement>(null)
+  const [isEllipsisOpen, setIsEllipsisOpen] = useState(false);
 
   console.log("🎯 Chat component rendered")
   console.log("📝 Initial query:", initialQuery)
@@ -161,7 +161,7 @@ export default function Chat() {
       return acc
     },
     {} as Record<string, typeof models>,
-  )
+  )  
 
   return (
     <div className="flex flex-col w-full max-w-2xl mx-auto stretch h-[100dvh]">
@@ -215,114 +215,164 @@ export default function Chat() {
         <div ref={chatBottomRef} />
       </div>
 
-      {/* Fixed input form - Higher z-index than footer */}
-      <form
-        onSubmit={onSubmit}
-        className="w-full fixed bottom-0 left-0 right-0 flex justify-center bg-background z-50"
-        style={{ paddingBottom: "env(safe-area-inset-bottom)" }}
-      >
-        <div
-          className={`w-full max-w-2xl flex flex-col rounded-3xl bg-secondary/40 dark:bg-secondary/30 p-2 gap-1 border transition-all duration-200 m-4 ${
-            isTextareaFocused ? "border-[hsl(var(--border-focus))]" : "border-neutral-200 dark:border-neutral-800"
-          }`}
+      {/* Input and MoreVertical icon container */}
+      <div className="w-full fixed bottom-0 left-0 right-0 flex justify-center z-50 bg-background">
+        {/* The input form grows/shrinks with screen size */}
+        {/* Fixed input form - Higher z-index than footer */}
+        <form
+          onSubmit={onSubmit}
+          className="w-full fixed bottom-0 left-0 right-0 flex justify-center bg-background z-50"
+          style={{ paddingBottom: "env(safe-area-inset-bottom)" }}
         >
-          <TextareaAutosize
-            placeholder="Ask a follow-up question..."
-            className="w-full p-2 rounded resize-none bg-transparent text-base text-foreground placeholder:text-muted-foreground border-none focus:outline-none relative"
-            style={{ width: "100%" }}
-            value={input}
-            onChange={handleInputChange}
-            minRows={1}
-            maxRows={10}
-            onFocus={() => setIsTextareaFocused(true)}
-            onBlur={() => setIsTextareaFocused(false)}
-            disabled={isLoading}
-          />
+          <div
+            className={`w-full max-w-2xl flex flex-col rounded-3xl bg-secondary/40 dark:bg-secondary/30 p-2 gap-1 border transition-all duration-200 m-4 ${
+              isTextareaFocused ? "border-[hsl(var(--border-focus))]" : "border-neutral-200 dark:border-neutral-800"
+            }`}
+          >
+            <TextareaAutosize
+              placeholder="Ask a follow-up question..."
+              className="w-full p-2 rounded resize-none bg-transparent text-base text-foreground placeholder:text-muted-foreground border-none focus:outline-none relative"
+              style={{ width: "100%" }}
+              value={input}
+              onChange={handleInputChange}
+              minRows={1}
+              maxRows={10}
+              onFocus={() => setIsTextareaFocused(true)}
+              onBlur={() => setIsTextareaFocused(false)}
+              disabled={isLoading}
+            />
 
-          {/* Control Bar */}
-          <div className="flex flex-row items-center gap-1 justify-between flex-wrap pt-2">
-            <div className="flex items-center gap-1 px-2">
-              <DropdownMenu>
-                <DropdownMenuTrigger asChild>
-                  <Button
-                    variant="ghost"
-                    className="text-sm font-normal border-none flex items-center rounded-xl pl-2 pr-1 h-8"
-                  >
-                    {models.find((m) => m.value === selectedModel)?.label}
-                    <ChevronsUpDown className="ml-1 h-4 w-4" />
-                  </Button>
-                </DropdownMenuTrigger>
-                <DropdownMenuContent className="min-w-[200px] max-h-[300px] overflow-y-auto">
-                  {Object.entries(groupedModels).map(([provider, providerModels]) => (
-                    <div key={provider}>
-                      <div className="px-2 py-1.5 text-sm font-semibold text-muted-foreground">{provider}</div>
-                      {providerModels.map((model) => (
-                        <DropdownMenuItem
-                          key={model.value}
-                          onClick={() => setSelectedModel(model.value)}
-                          className="pl-4"
-                        >
-                          {model.label}
-                        </DropdownMenuItem>
-                      ))}
-                    </div>
-                  ))}
-                </DropdownMenuContent>
-              </DropdownMenu>
-
-              <TooltipProvider>
-                <Tooltip>
-                  <TooltipTrigger asChild>
+            {/* Control Bar */}
+            <div className="flex flex-row items-center gap-1 justify-between flex-wrap pt-2">
+              <div className="flex items-center gap-1 px-2">
+                <DropdownMenu>
+                  <DropdownMenuTrigger asChild>
                     <Button
                       variant="ghost"
-                      size="icon"
-                      type="button"
-                      onClick={() => setIsGlobeEnabled(!isGlobeEnabled)}
-                      className={`rounded-xl h-8 w-8 transition-colors
-                        ${
-                          isGlobeEnabled
-                            ? "bg-blue-100 dark:bg-blue-900/30 text-blue-500 dark:text-blue-400"
-                            : "text-muted-foreground hover:text-blue-500 dark:hover:text-blue-400"
-                        }
-                      `}
+                      className="text-sm font-normal border-none flex items-center rounded-xl pl-2 pr-1 h-8"
                     >
-                      <Globe className="h-4 w-4" />
+                      {models.find((m) => m.value === selectedModel)?.label}
+                      <ChevronsUpDown className="ml-1 h-4 w-4" />
                     </Button>
-                  </TooltipTrigger>
-                  <TooltipContent
-                    side="bottom"
-                    className="px-3 py-2 text-xs bg-zinc-800/80 dark:bg-zinc-700/80 text-zinc-200 rounded-lg shadow-lg border-none"
-                  >
-                    {isGlobeEnabled ? "Disable Web Search" : "Enable Web Search"}
-                  </TooltipContent>
-                </Tooltip>
-              </TooltipProvider>
-            </div>
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent className="min-w-[200px] max-h-[300px] overflow-y-auto">
+                    {Object.entries(groupedModels).map(([provider, providerModels]) => (
+                      <div key={provider}>
+                        <div className="px-2 py-1.5 text-sm font-semibold text-muted-foreground">{provider}</div>
+                        {providerModels.map((model) => (
+                          <DropdownMenuItem
+                            key={model.value}
+                            onClick={() => setSelectedModel(model.value)}
+                            className="pl-4"
+                          >
+                            {model.label}
+                          </DropdownMenuItem>
+                        ))}
+                      </div>
+                    ))}
+                  </DropdownMenuContent>
+                </DropdownMenu>
 
-            <div className="flex items-center gap-1">
-              <input type="file" ref={fileInputRef} onChange={handleFileChange} className="hidden" multiple />
-              <Button
-                variant="ghost"
-                size="icon"
-                type="button"
-                onClick={handleFileUpload}
-                className="rounded-xl h-8 w-8"
-              >
-                <Paperclip className="h-4 w-4" />
-              </Button>
-              <Button
-                variant="secondary"
-                size="icon"
-                type="submit"
-                disabled={isLoading || !input.trim()}
-                className="rounded-2xl bg-zinc-300 hover:bg-zinc-200 dark:bg-zinc-600 dark:hover:bg-zinc-500"
-              >
-                <SendHorizonal className="h-5 w-5" />
-              </Button>
+                <TooltipProvider>
+                  <Tooltip>
+                    <TooltipTrigger asChild>
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        type="button"
+                        onClick={() => setIsGlobeEnabled(!isGlobeEnabled)}
+                        className={`rounded-xl h-8 w-8 transition-colors
+                          ${
+                            isGlobeEnabled
+                              ? "bg-blue-100 dark:bg-blue-900/30 text-blue-500 dark:text-blue-400"
+                              : "text-muted-foreground hover:text-blue-500 dark:hover:text-blue-400"
+                          }
+                        `}
+                      >
+                        <Globe className="h-4 w-4" />
+                      </Button>
+                    </TooltipTrigger>
+                    <TooltipContent
+                      side="bottom"
+                      className="px-3 py-2 text-xs bg-zinc-800/80 dark:bg-zinc-700/80 text-zinc-200 rounded-lg shadow-lg border-none"
+                    >
+                      {isGlobeEnabled ? "Disable Web Search" : "Enable Web Search"}
+                    </TooltipContent>
+                  </Tooltip>
+                </TooltipProvider>
+              </div>
+
+              <div className="flex items-center gap-1">
+                <input type="file" ref={fileInputRef} onChange={handleFileChange} className="hidden" multiple />
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  type="button"
+                  onClick={handleFileUpload}
+                  className="rounded-xl h-8 w-8"
+                >
+                  <Paperclip className="h-4 w-4" />
+                </Button>
+                <Button
+                  variant="secondary"
+                  size="icon"
+                  type="submit"
+                  disabled={isLoading || !input.trim()}
+                  className="rounded-2xl bg-zinc-300 hover:bg-zinc-200 dark:bg-zinc-600 dark:hover:bg-zinc-500"
+                >
+                  <SendHorizonal className="h-5 w-5" />
+                </Button>
+              </div>
             </div>
           </div>
+        </form>
+        <div className="fixed bottom-0 right-0 flex justify-end z-50 my-2 mx-4 hidden md:flex">
+          <DropdownMenu open={isEllipsisOpen} onOpenChange={setIsEllipsisOpen}>
+            <DropdownMenuTrigger asChild>
+              <Button variant="ghost" size="icon" className="rounded-full">
+                <MoreVertical className="h-4 w-4" />
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end">
+              <DropdownMenuItem>
+                <Info className="mx-2 h-4 w-4" />
+                <span>About</span>
+              </DropdownMenuItem>
+              <DropdownMenuItem>
+                <FileText className="mx-2 h-4 w-4" />
+                <span>Terms</span>
+              </DropdownMenuItem>
+              <DropdownMenuItem>
+                <HelpCircle className="mx-2 h-4 w-4" />
+                <span>Help</span>
+              </DropdownMenuItem>
+              <div className="flex justify-between items-center text-sm">
+                <div className="flex flex-1 justify-between items-center">
+                  <a href="mailto:mail@qery.ai">
+                    <Button variant="ghost" size="icon" className="rounded-lg">
+                      <Mail className="h-4 w-4"></Mail>
+                    </Button>
+                  </a>
+                  <a href="https://x.com/QeryAIX" target="_blank" rel="noopener noreferrer">
+                    <Button variant="ghost" size="icon" className="rounded-lg">
+                      <svg className="h-4 w-4" fill="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                        <path d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z" />
+                      </svg>
+                    </Button>
+                  </a>
+                  <a href="https://github.com/QeryAI/qery.ai" target="_blank" rel="noopener noreferrer">
+                    <Button variant="ghost" size="icon" className="rounded-lg">
+                      <Github className="h-4 w-4"></Github>
+                    </Button>
+                  </a>
+                </div>
+              </div>
+              <DropdownMenuItem disabled>© 2025 QeryAI</DropdownMenuItem>
+              <DropdownMenuItem disabled>Made with ❤️ in India</DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
         </div>
-      </form>
+      </div>
     </div>
   )
 }
