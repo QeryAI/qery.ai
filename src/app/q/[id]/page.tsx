@@ -218,7 +218,7 @@ export default function Chat() {
       {/* Fixed input form - Higher z-index than footer */}
       <form
         onSubmit={onSubmit}
-        className="w-full fixed bottom-0 left-0 right-0 flex justify-center bg-transparent z-50"
+        className="w-full fixed bottom-0 left-0 right-0 flex justify-center bg-background z-50"
         style={{ paddingBottom: "env(safe-area-inset-bottom)" }}
       >
         <div
