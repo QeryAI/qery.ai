@@ -251,9 +251,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       if (error) {
         console.error("❌ Error signing out:", error)
       } else {
-        console.log("✅ User signed out successfully")
+        console.log("✅ User signed out successfully, staying on current page")
       }
 
+      // Don't redirect - let the page handle the auth state change
       return { error }
     } catch (error) {
       console.error("❌ Error in signOut:", error)

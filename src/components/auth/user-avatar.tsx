@@ -19,7 +19,9 @@ export function UserAvatar() {
     setIsLoading(true)
     const { error } = await signOut()
     if (!error) {
-      router.push("/")
+      // Remove this line - don't redirect on logout
+      // router.push("/")
+      console.log("✅ User signed out successfully, staying on current page")
     }
     setIsLoading(false)
   }
