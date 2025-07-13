@@ -132,13 +132,32 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           }
         })
       }
+
+      // Handle auth retry events
+      if (e.key === "auth-retry") {
+        console.log("🔄 Auth retry detected, refreshing session...")
+        supabase.auth.getSession().then(({ data: { session } }) => {
+          if (session?.user && mounted) {
+            setUser(session.user)
+            setLoading(false)
+          }
+        })
+      }
     }
 
     window.addEventListener("storage", handleStorageChange)
 
+    // Listen for auth success in other tabs
+    const checkAuthInterval = setInterval(async () => {
+      if (document.cookie.includes("auth-success=true")) {
+        await checkAuthSuccess()
+      }
+    }, 1000)
+
     return () => {
       mounted = false
       clearTimeout(timer)
+      clearInterval(checkAuthInterval)
       console.log("🧹 Cleaning up auth subscription")
       subscription.unsubscribe()
       window.removeEventListener("storage", handleStorageChange)

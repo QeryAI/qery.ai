@@ -55,11 +55,24 @@ export function LoginModal({ open, onOpenChange }: LoginModalProps) {
     onOpenChange(false)
   }
 
+  const isIncognito = () => {
+    // Detect if user is in incognito/private mode
+    return new Promise((resolve) => {
+      if ("storage" in navigator && "estimate" in navigator.storage) {
+        navigator.storage.estimate().then((estimate) => {
+          resolve(estimate.quota && estimate.quota < 120000000) // Incognito typically has lower quota
+        })
+      } else {
+        resolve(false)
+      }
+    })
+  }
+
   return (
     <Dialog open={open} onOpenChange={handleClose}>
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
-          <DialogTitle>Login to QeryAI</DialogTitle>
+          <DialogTitle className="text-center">Login to QeryAI</DialogTitle>
         </DialogHeader>
 
         <div className="space-y-6">
@@ -80,17 +93,54 @@ export function LoginModal({ open, onOpenChange }: LoginModalProps) {
                 </Button>
               </form>
             ) : (
-              <div className="text-center space-y-2">
-                <p className="text-sm text-muted-foreground">✅ Check your email for your login link!</p>
-                <p className="text-xs text-muted-foreground">
-                  Click the link in your email to complete login. The link will expire in 1 hour.
-                </p>
-                <p className="text-xs text-yellow-600 dark:text-yellow-400">
-                  💡 Keep this tab open and click the email link in the same browser
-                </p>
-                <Button variant="outline" onClick={() => setEmailSent(false)} className="text-sm">
-                  Try different email
-                </Button>
+              <div className="text-center space-y-3">
+                <p className="text-sm text-muted-foreground">✅ Email with your login link sent successfully!</p>
+
+                {/* Security Notice */}
+                <div className="bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-800 rounded-lg p-3">
+                  <div className="flex items-start space-x-2">
+                    <div className="text-xs text-amber-800 dark:text-amber-200">
+                      <p className="font-semibold mb-1">🔒 For your security:</p>
+                      <p>
+                        You cannot login with this link on a different browser session.
+                      </p>
+                      <p className="text-xs text-muted-foreground text-amber-800 dark:text-amber-200">The link will expire in 1 hour.</p>
+
+                    </div>
+                  </div>
+                </div>
+
+                {/* Instructions */}
+                {/* <div className="bg-blue-50 dark:bg-blue-900/20 border border-blue-200 dark:border-blue-800 rounded-lg p-3">
+                  <p className="text-xs text-blue-800 dark:text-blue-200">
+                    <strong>💡 How to login:</strong>
+                  </p>
+                  <ul className="text-xs text-blue-700 dark:text-blue-300 mt-1 space-y-1 text-left">
+                    <li>• Keep this tab open</li>
+                    <li>• Click the email link in the same browser</li>
+                    <li>• You'll be automatically logged in</li>
+                  </ul>
+                </div> */}
+
+
+                <div className="space-y-2">
+                  <Button variant="outline" onClick={() => setEmailSent(false)} className="text-sm w-full">
+                    Try different email
+                  </Button>
+                  {/* <Button
+                    variant="ghost"
+                    onClick={() => {
+                      // Copy current URL to clipboard for easy sharing
+                      navigator.clipboard.writeText(window.location.href)
+                      alert(
+                        "Current page URL copied! You can paste this in your regular browser to login there instead.",
+                      )
+                    }}
+                    className="text-xs w-full"
+                  >
+                    📋 Copy page URL (for regular browser)
+                  </Button> */}
+                </div>
               </div>
             )}
           </div>
@@ -133,6 +183,7 @@ export function LoginModal({ open, onOpenChange }: LoginModalProps) {
               </svg>
               {googleLoading ? "Signing in..." : "Login with Google"}
             </Button>
+            {/* <p className="text-xs text-muted-foreground mt-2 text-center">Google login works across browsers 🌐</p> */}
           </div>
         </div>
       </DialogContent>

@@ -1,6 +1,5 @@
 import { createClient } from "@/lib/supabase/server"
 import { NextResponse } from "next/server"
-import { cookies } from "next/headers"
 
 export async function GET(request: Request) {
   const { searchParams, origin } = new URL(request.url)
@@ -15,6 +14,7 @@ export async function GET(request: Request) {
     error_description,
     origin,
     next,
+    userAgent: request.headers.get("user-agent"),
   })
 
   // Handle OAuth errors
@@ -26,9 +26,6 @@ export async function GET(request: Request) {
   }
 
   if (code) {
-    const cookieStore = cookies()
-
-    // Create server client with proper cookie handling
     const supabase = createClient()
 
     try {
@@ -38,6 +35,22 @@ export async function GET(request: Request) {
 
       if (exchangeError) {
         console.error("❌ Auth callback error:", exchangeError.message)
+
+        // Handle specific PKCE errors - these are expected when opening links in different windows
+        if (
+          exchangeError.message.includes("invalid request") ||
+          exchangeError.message.includes("code verifier") ||
+          exchangeError.message.includes("code challenge") ||
+          exchangeError.message.includes("both auth code and refresh token are required")
+        ) {
+          console.log("🔄 PKCE error detected - attempting direct session creation...")
+
+          // For magic links opened in different windows, redirect to a special handler
+          return NextResponse.redirect(
+            `${origin}/auth/magic-link-handler?code=${encodeURIComponent(code)}&next=${encodeURIComponent(next)}`,
+          )
+        }
+
         return NextResponse.redirect(
           `${origin}/auth/auth-code-error?error=exchange_error&description=${encodeURIComponent(exchangeError.message)}`,
         )
@@ -46,25 +59,23 @@ export async function GET(request: Request) {
       if (data.session && data.user) {
         console.log("✅ Session established for user:", data.user.email)
 
-        // Create response and manually set auth cookies
+        // Create response with proper session handling
         const response = NextResponse.redirect(`${origin}${next}`)
 
-        // Set session cookies manually to ensure they persist
+        // Set session cookies for cross-window compatibility
         const maxAge = 60 * 60 * 24 * 7 // 7 days
 
-        // Set the access token cookie
         response.cookies.set("sb-access-token", data.session.access_token, {
           maxAge,
-          httpOnly: false, // Allow client-side access
+          httpOnly: false,
           secure: process.env.NODE_ENV === "production",
           sameSite: "lax",
           path: "/",
         })
 
-        // Set the refresh token cookie
         response.cookies.set("sb-refresh-token", data.session.refresh_token, {
           maxAge,
-          httpOnly: false, // Allow client-side access
+          httpOnly: false,
           secure: process.env.NODE_ENV === "production",
           sameSite: "lax",
           path: "/",
@@ -75,9 +86,9 @@ export async function GET(request: Request) {
         response.headers.set("Pragma", "no-cache")
         response.headers.set("Expires", "0")
 
-        // Add a flag to indicate successful auth
+        // Set success flag
         response.cookies.set("auth-success", "true", {
-          maxAge: 60, // Short lived flag
+          maxAge: 60,
           httpOnly: false,
           secure: process.env.NODE_ENV === "production",
           sameSite: "lax",

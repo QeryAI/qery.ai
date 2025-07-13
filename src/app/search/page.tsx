@@ -124,7 +124,7 @@ export default function SearchPage() {
         <h1 className="text-bold text-lg md:text-xl xl:text-2xl mb-4 md:whitespace-nowrap">
           {user ? `Welcome back, ${user.email?.split("@")[0]}!` : "Ask anything"}
         </h1>
-        {!user && <p className="text-sm text-muted-foreground mb-4">Please log in to start searching</p>}
+        {/* {!user && <p className="text-sm text-muted-foreground mb-4">Please log in to start searching</p>} */}
         <form onSubmit={handleSubmit} className="w-full max-w-2xl mx-auto relative">
           <div
             className={`w-full flex flex-col rounded-3xl bg-secondary/40 dark:bg-secondary/30 p-2 flex flex-col gap-1 border transition-all duration-200 ${

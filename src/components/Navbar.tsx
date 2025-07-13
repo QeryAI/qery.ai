@@ -46,7 +46,7 @@ const Navbar = () => {
             {!loading && (
               <>
                 {!user ? (
-                  <Button onClick={() => setLoginModalOpen(true)}>Login</Button>
+                  <Button variant="outline" className="rounded-lg px-4" onClick={() => setLoginModalOpen(true)}>Login</Button>
                 ) : (
                   <div className="hidden md:block">
                     <UserAvatar />
