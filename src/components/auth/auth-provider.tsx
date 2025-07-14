@@ -97,8 +97,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     // Listen for auth changes
     const {
       data: { subscription },
-    } = supabase.auth.onAuthStateChange(async (event, session) => {
-      console.log("🔐 Auth state changed:", event, session?.user?.email || "no user")
+    } = supabase.auth.onAuthStateChange(
+      async (
+        event: "SIGNED_IN" | "SIGNED_OUT" | "PASSWORD_RECOVERY" | "TOKEN_REFRESHED" | "USER_UPDATED",
+        session: import("@supabase/supabase-js").Session | null
+      ) => {
+        console.log("🔐 Auth state changed:", event, session?.user?.email || "no user")
 
       if (!mounted) return
 
@@ -126,7 +130,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     const handleStorageChange = (e: StorageEvent) => {
       if (e.key === "supabase.auth.token" && e.newValue) {
         console.log("🔄 Auth token changed in another tab, refreshing...")
-        supabase.auth.getSession().then(({ data: { session } }) => {
+        supabase.auth.getSession().then(({ data }: { data: { session: import("@supabase/supabase-js").Session | null } }) => {
+          const { session } = data;
           if (session?.user && mounted) {
             setUser(session.user)
           }
@@ -136,7 +141,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       // Handle auth retry events
       if (e.key === "auth-retry") {
         console.log("🔄 Auth retry detected, refreshing session...")
-        supabase.auth.getSession().then(({ data: { session } }) => {
+        supabase.auth.getSession().then(({ data }: { data: { session: import("@supabase/supabase-js").Session | null } }) => {
+          const { session } = data;
           if (session?.user && mounted) {
             setUser(session.user)
             setLoading(false)
