@@ -1,17 +1,16 @@
 "use client"
 
 import type React from "react"
-
-import { useState, useRef } from "react"
+import { useEffect } from "react"
+import { useRouter } from "next/navigation"
+import { useAuth } from "@/components/auth/auth-provider"
+import { useState as useReactState, useRef } from "react"
 import { Button } from "@/components/ui/button"
 import TextareaAutosize from "react-textarea-autosize"
 import { SendHorizonal, Paperclip, Globe, ChevronsUpDown } from "lucide-react"
 import { v4 as uuidv4 } from "uuid"
-import { useRouter } from "next/navigation"
 import { useInitialQuery } from "@/context/InitialQueryContext"
-
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip"
-
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
 
 const models = [
@@ -40,14 +39,27 @@ const models = [
 ]
 
 export default function SearchPage() {
+  const { user, loading } = useAuth()
   const router = useRouter()
   const { setInitialQuery } = useInitialQuery()
-  const [isTextareaFocused, setIsTextareaFocused] = useState(false)
-  const [query, setQuery] = useState("")
-  const [isSubmitting, setIsSubmitting] = useState(false)
-  const [isGlobeEnabled, setIsGlobeEnabled] = useState(false)
+  const [isTextareaFocused, setIsTextareaFocused] = useReactState(false)
+  const [query, setQuery] = useReactState("")
+  const [isSubmitting, setIsSubmitting] = useReactState(false)
+  const [isGlobeEnabled, setIsGlobeEnabled] = useReactState(false)
   const fileInputRef = useRef<HTMLInputElement>(null)
-  const [selectedModel, setSelectedModel] = useState(models[2].value) // Default to GPT-4o
+  const [selectedModel, setSelectedModel] = useReactState(models[2].value) // Default to GPT-4o
+
+  // Debug auth state
+  useEffect(() => {
+    console.log("🔍 Search page auth state:", {
+      hasUser: !!user,
+      userEmail: user?.email,
+      loading,
+    })
+  }, [user, loading])
+
+  // Don't redirect immediately - let user see the page
+  // Only show login prompt if they try to submit without being logged in
 
   const handleFileUpload = () => {
     fileInputRef.current?.click()
@@ -63,6 +75,12 @@ export default function SearchPage() {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
     if (!query.trim() || isSubmitting) return
+
+    // Check if user is logged in before allowing search
+    if (!user) {
+      alert("Please log in to start searching")
+      return
+    }
 
     setIsSubmitting(true)
     try {
@@ -89,10 +107,24 @@ export default function SearchPage() {
     {} as Record<string, typeof models>,
   )
 
+  // Show loading state
+  if (loading) {
+    return (
+      <div className="flex flex-col flex-grow items-center justify-center p-8 text-center">
+        <div className="animate-pulse">
+          <h1 className="text-bold text-lg md:text-xl xl:text-2xl mb-4">Loading...</h1>
+        </div>
+      </div>
+    )
+  }
+
   return (
     <>
       <div className="flex flex-col flex-grow items-center justify-center p-8 text-center">
-        <h1 className="text-bold text-lg md:text-xl xl:text-2xl mb-4 md:whitespace-nowrap">Ask anything</h1>
+        <h1 className="text-bold text-lg md:text-xl xl:text-2xl mb-4 md:whitespace-nowrap">
+          {user ? `Welcome back, ${user.email?.split("@")[0]}!` : "Ask anything"}
+        </h1>
+        {/* {!user && <p className="text-sm text-muted-foreground mb-4">Please log in to start searching</p>} */}
         <form onSubmit={handleSubmit} className="w-full max-w-2xl mx-auto relative">
           <div
             className={`w-full flex flex-col rounded-3xl bg-secondary/40 dark:bg-secondary/30 p-2 flex flex-col gap-1 border transition-all duration-200 ${
@@ -100,13 +132,13 @@ export default function SearchPage() {
             }`}
           >
             <TextareaAutosize
-              placeholder="Start typing here..."
+              placeholder={user ? "Start typing here..." : "Please log in to search..."}
               className="w-full p-2 rounded resize-none bg-transparent text-sm text-base text-foreground placeholder:text-muted-foreground border-none focus:outline-none"
               style={{ width: "100%" }}
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              disabled={isSubmitting}
-              autoFocus
+              disabled={isSubmitting || !user}
+              autoFocus={!!user}
               minRows={2}
               maxRows={10}
               onFocus={() => setIsTextareaFocused(true)}
@@ -120,6 +152,7 @@ export default function SearchPage() {
                     <Button
                       variant="ghost"
                       className="text-sm font-normal border-none flex items-center rounded-xl pl-2 pr-1 h-8"
+                      disabled={!user}
                     >
                       {models.find((m) => m.value === selectedModel)?.label}
                       <ChevronsUpDown className="ml-1 h-4 w-4" />
@@ -150,6 +183,7 @@ export default function SearchPage() {
                         size="icon"
                         type="button"
                         onClick={() => setIsGlobeEnabled(!isGlobeEnabled)}
+                        disabled={!user}
                         className={`rounded-xl h-8 w-8 transition-colors
                           ${
                             isGlobeEnabled
@@ -177,6 +211,7 @@ export default function SearchPage() {
                   size="icon"
                   type="button"
                   onClick={handleFileUpload}
+                  disabled={!user}
                   className="rounded-xl h-8 w-8"
                 >
                   <Paperclip className="h-4 w-4 p-0" />
@@ -185,7 +220,7 @@ export default function SearchPage() {
                   variant="secondary"
                   size="icon"
                   type="submit"
-                  disabled={isSubmitting || !query.trim()}
+                  disabled={isSubmitting || !query.trim() || !user}
                   className="rounded-2xl bg-zinc-300 hover:bg-zinc-200 dark:bg-zinc-600 dark:hover:bg-zinc-500"
                 >
                   <SendHorizonal className="h-5 w-5" />
