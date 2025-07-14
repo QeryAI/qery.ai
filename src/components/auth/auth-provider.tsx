@@ -21,8 +21,18 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [loading, setLoading] = useState(true)
   const supabase = createClient()
 
+  // Check if Supabase is properly configured
+  const isSupabaseConfigured = process.env.NEXT_PUBLIC_SUPABASE_URL && process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY
+
   useEffect(() => {
     console.log("🔄 AuthProvider initializing...")
+
+    // If Supabase is not configured, set loading to false and return
+    if (!isSupabaseConfigured) {
+      console.warn("⚠️ Supabase not configured, auth features disabled")
+      setLoading(false)
+      return
+    }
 
     let mounted = true
 
@@ -99,7 +109,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       data: { subscription },
     } = supabase.auth.onAuthStateChange(
       async (
-        event: "SIGNED_IN" | "SIGNED_OUT" | "PASSWORD_RECOVERY" | "TOKEN_REFRESHED" | "USER_UPDATED",
+        event: import("@supabase/supabase-js").AuthChangeEvent,
         session: import("@supabase/supabase-js").Session | null
       ) => {
         console.log("🔐 Auth state changed:", event, session?.user?.email || "no user")
@@ -151,11 +161,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       }
     }
 
-    window.addEventListener("storage", handleStorageChange)
+    if (typeof window !== "undefined") {
+      window.addEventListener("storage", handleStorageChange)
+    }
 
     // Listen for auth success in other tabs
     const checkAuthInterval = setInterval(async () => {
-      if (document.cookie.includes("auth-success=true")) {
+      if (typeof window !== "undefined" && document.cookie.includes("auth-success=true")) {
         await checkAuthSuccess()
       }
     }, 1000)
@@ -166,9 +178,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       clearInterval(checkAuthInterval)
       console.log("🧹 Cleaning up auth subscription")
       subscription.unsubscribe()
-      window.removeEventListener("storage", handleStorageChange)
+      if (typeof window !== "undefined") {
+        window.removeEventListener("storage", handleStorageChange)
+      }
     }
-  }, [supabase.auth])
+  }, [supabase.auth, isSupabaseConfigured])
 
   const clearAuthState = async () => {
     try {
@@ -195,6 +209,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }
 
   const signInWithEmail = async (email: string) => {
+    if (!isSupabaseConfigured) {
+      return { error: { message: "Authentication not configured" } }
+    }
+
     try {
       console.log("📧 Sending magic link to:", email)
 
@@ -220,6 +238,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }
 
   const signInWithGoogle = async () => {
+    if (!isSupabaseConfigured) {
+      return { error: { message: "Authentication not configured" } }
+    }
+
     try {
       console.log("🔍 Initiating Google OAuth...")
 
@@ -246,6 +268,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }
 
   const signOut = async () => {
+    if (!isSupabaseConfigured) {
+      return { error: { message: "Authentication not configured" } }
+    }
+
     try {
       console.log("👋 Signing out user...")
 
@@ -275,8 +301,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       hasUser: !!user,
       userEmail: user?.email,
       loading,
+      isSupabaseConfigured,
     })
-  }, [user, loading])
+  }, [user, loading, isSupabaseConfigured])
 
   const value = {
     user,
