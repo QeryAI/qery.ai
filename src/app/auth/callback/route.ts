@@ -100,10 +100,13 @@ export async function GET(request: Request) {
         console.error("❌ No session or user data received")
         return NextResponse.redirect(`${origin}/auth/auth-code-error?error=no_session`)
       }
-    } catch (error) {
+    } catch (error: unknown) {
       console.error("❌ Unexpected error in auth callback:", error)
+
+      // Type-safe error message extraction
+      const errorMessage = error instanceof Error ? error.message : "Unknown error occurred"
       return NextResponse.redirect(
-        `${origin}/auth/auth-code-error?error=unexpected_error&description=${encodeURIComponent(error.message)}`,
+        `${origin}/auth/auth-code-error?error=unexpected_error&description=${encodeURIComponent(errorMessage)}`,
       )
     }
   }
