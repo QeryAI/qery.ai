@@ -23,16 +23,9 @@ export default function Sidebar() {
   const handleClose = () => setOpen(false)
 
   const handleNewChat = () => {
-    if (!user) {
       router.push("/search")
       handleClose()
       return
-    }
-
-    const searchId = uuidv4()
-    setInitialQuery("")
-    router.push(`/q/${searchId}`)
-    handleClose()
   }
 
   useEffect(() => {
@@ -167,59 +160,46 @@ export default function Sidebar() {
                     <ModeToggle />
                     <DropdownMenu>
                       <DropdownMenuTrigger asChild>
-                        <Button variant="ghost" size="icon" className="rounded-lg w-10 h-10">
+                        <Button variant="ghost" size="icon" className="rounded-full">
                           <MoreVertical className="h-4 w-4" />
                         </Button>
                       </DropdownMenuTrigger>
-                      <DropdownMenuContent align="end" className="w-56">
+                      <DropdownMenuContent align="end">
                         <DropdownMenuItem>
-                          <Info className="mr-2 h-4 w-4" />
+                          <Info className="mx-2 h-4 w-4" />
                           <span>About</span>
                         </DropdownMenuItem>
                         <DropdownMenuItem>
-                          <FileText className="mr-2 h-4 w-4" />
+                          <FileText className="mx-2 h-4 w-4" />
                           <span>Terms</span>
                         </DropdownMenuItem>
                         <DropdownMenuItem>
-                          <HelpCircle className="mr-2 h-4 w-4" />
+                          <HelpCircle className="mx-2 h-4 w-4" />
                           <span>Help</span>
                         </DropdownMenuItem>
-                        <DropdownMenuItem asChild>
-                          <a href="mailto:mail@qery.ai" className="flex items-center">
-                            <Mail className="mr-2 h-4 w-4" />
-                            <span>Contact</span>
-                          </a>
-                        </DropdownMenuItem>
-                        <DropdownMenuItem asChild>
-                          <a
-                            href="https://x.com/QeryAIX"
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="flex items-center"
-                          >
-                            <svg className="mr-2 h-4 w-4" fill="currentColor" viewBox="0 0 24 24" aria-hidden="true">
-                              <path d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z" />
-                            </svg>
-                            <span>Twitter</span>
-                          </a>
-                        </DropdownMenuItem>
-                        <DropdownMenuItem asChild>
-                          <a
-                            href="https://github.com/QeryAI/qery.ai"
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="flex items-center"
-                          >
-                            <Github className="mr-2 h-4 w-4" />
-                            <span>GitHub</span>
-                          </a>
-                        </DropdownMenuItem>
-                        <DropdownMenuItem disabled>
-                          <span className="text-xs">© 2025 QeryAI</span>
-                        </DropdownMenuItem>
-                        <DropdownMenuItem disabled>
-                          <span className="text-xs">Made with ❤️ in India</span>
-                        </DropdownMenuItem>
+                        <div className="flex justify-between items-center text-sm">
+                          <div className="flex flex-1 justify-between items-center">
+                            <a href="mailto:mail@qery.ai">
+                              <Button variant="ghost" size="icon" className="rounded-lg">
+                                <Mail className="h-4 w-4"></Mail>
+                              </Button>
+                            </a>
+                            <a href="https://x.com/QeryAIX" target="_blank" rel="noopener noreferrer">
+                              <Button variant="ghost" size="icon" className="rounded-lg">
+                                <svg className="h-4 w-4" fill="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                                  <path d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z" />
+                                </svg>
+                              </Button>
+                            </a>
+                            <a href="https://github.com/QeryAI/qery.ai" target="_blank" rel="noopener noreferrer">
+                              <Button variant="ghost" size="icon" className="rounded-lg">
+                                <Github className="h-4 w-4"></Github>
+                              </Button>
+                            </a>
+                          </div>
+                        </div>
+                        <DropdownMenuItem disabled>© 2025 QeryAI</DropdownMenuItem>
+                        <DropdownMenuItem disabled>Made with ❤️ in India</DropdownMenuItem>
                       </DropdownMenuContent>
                     </DropdownMenu>
                   </div>
