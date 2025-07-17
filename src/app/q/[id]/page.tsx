@@ -242,7 +242,11 @@ export default function Chat() {
     console.log("📤 Submitting form with data:", { webSearch: isGlobeEnabled, model: selectedModel })
 
     handleSubmit(e, {
-      data: { webSearch: isGlobeEnabled, model: selectedModel, chatId: String(params.id) },
+      data: {
+        webSearch: isGlobeEnabled,
+        model: selectedModel,
+        ...(typeof params.id === "string" && { chatId: params.id }),
+      },
     })
   }
 
@@ -259,17 +263,59 @@ export default function Chat() {
   )
 
   // Show loading state while checking authentication or loading chat
-  if (loading || loadingChat) {
+  if (loading) {
     return (
       <div className="flex flex-col w-full max-w-2xl mx-auto stretch h-[100dvh]">
         <div className="flex-1 overflow-y-auto pb-36 pt-24 px-4">
           <div className="flex justify-center items-center h-full">
-            <div className="animate-pulse text-center">
-              <h1 className="text-lg font-medium mb-2">Loading...</h1>
-              <p className="text-sm text-muted-foreground">
-                {loading ? "Checking authentication..." : "Loading chat..."}
-              </p>
+            <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-blue-600"></div>
+          </div>
+        </div>
+      </div>
+    )
+  }
+
+  // Show skeleton while loading existing chat data
+  if (loadingChat && user) {
+    return (
+      <div className="flex flex-col w-full max-w-2xl mx-auto stretch h-[100dvh]">
+        <div className="flex-1 overflow-y-auto pb-36 pt-24 px-4 space-y-8">
+          {/* Skeleton for user and assistant messages */}
+          <div className="flex justify-end">
+            <div className="bg-secondary rounded-2xl px-4 py-3 max-w-[80%]">
+              <Skeleton className="h-4 w-48" />
             </div>
+          </div>
+
+          <div className="flex justify-start">
+            <div className="w-full max-w-none space-y-3">
+              <Skeleton className="h-4 w-full" />
+              <Skeleton className="h-4 w-[90%]" />
+              <Skeleton className="h-4 w-[75%]" />
+              <Skeleton className="h-4 w-[85%]" />
+            </div>
+          </div>
+
+          <div className="flex justify-end">
+            <div className="bg-secondary rounded-2xl px-4 py-3 max-w-[80%]">
+              <Skeleton className="h-4 w-48" />
+            </div>
+          </div>
+
+          <div className="flex justify-start">
+            <div className="w-full max-w-none space-y-3">
+              <Skeleton className="h-4 w-full" />
+              <Skeleton className="h-4 w-[90%]" />
+              <Skeleton className="h-4 w-[75%]" />
+              <Skeleton className="h-4 w-[85%]" />
+            </div>
+          </div>
+        </div>
+
+        {/* Skeleton for input form */}
+        <div className="w-full fixed bottom-0 left-0 right-0 flex justify-center bg-background">
+          <div className="w-full max-w-2xl m-4">
+            <Skeleton className="h-16 w-full rounded-3xl" />
           </div>
         </div>
       </div>
@@ -340,6 +386,7 @@ export default function Chat() {
           {isLoading && !hasAssistantMessages && (
             <div className="flex justify-start mb-8">
               <div className="w-full max-w-none space-y-3">
+                <span>I am confused</span>
                 <Skeleton className="h-4 w-full" />
                 <Skeleton className="h-4 w-[90%]" />
                 <Skeleton className="h-4 w-[75%]" />

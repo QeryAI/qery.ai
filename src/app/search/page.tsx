@@ -90,8 +90,7 @@ export default function SearchPage() {
       router.push(`/q/${searchId}`)
     } catch (error) {
       console.error("Error:", error)
-    } finally {
-      setIsSubmitting(false)
+      setIsSubmitting(false) // Only reset on error, success will navigate away
     }
   }
 
@@ -107,19 +106,22 @@ export default function SearchPage() {
     {} as Record<string, typeof models>,
   )
 
-  // Show loading state
+  // Show loading state with spinner
   if (loading) {
     return (
       <div className="flex flex-col flex-grow items-center justify-center p-8 text-center">
-        <div className="animate-pulse">
-          <h1 className="text-bold text-lg md:text-xl xl:text-2xl mb-4">Loading...</h1>
-        </div>
+        <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-blue-600 mb-4"></div>
       </div>
     )
   }
 
   return (
     <>
+      {isSubmitting && (
+        <div className="fixed inset-0 bg-background/80 backdrop-blur-sm z-50 flex items-center justify-center">
+          <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-blue-600"></div>
+        </div>
+      )}
       <div className="flex flex-col flex-grow items-center justify-center p-8 text-center">
         <h1 className="text-bold text-lg md:text-xl xl:text-2xl mb-4 md:whitespace-nowrap">
           {user ? `Welcome back, ${user.email?.split("@")[0]}!` : "Ask anything"}
