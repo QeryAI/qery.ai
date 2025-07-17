@@ -86,6 +86,7 @@ export default function Chat() {
   const [chatData, setChatData] = useState<{ id: string; title: string } | null>(null)
   const [loadingChat, setLoadingChat] = useState(true)
   const [initialMessageSent, setInitialMessageSent] = useState(false)
+  const [lastUserMessageCount, setLastUserMessageCount] = useState(0)
   const params = useParams()
 
   console.log("🎯 Chat component rendered")
@@ -116,6 +117,16 @@ export default function Chat() {
   console.log("💬 Current messages:", messages)
   console.log("⏳ Is loading:", isLoading)
   console.log("❌ Error:", error)
+
+  // Track user message count to detect when we need to show skeleton for assistant response
+  const userMessageCount = messages.filter((m) => m.role === "user").length
+
+  // Update last user message count when it changes
+  useEffect(() => {
+    if (userMessageCount > lastUserMessageCount) {
+      setLastUserMessageCount(userMessageCount)
+    }
+  }, [userMessageCount, lastUserMessageCount])
 
   // Load existing chat and messages when component mounts
   useEffect(() => {
@@ -150,6 +161,7 @@ export default function Chat() {
           console.log("📨 Setting existing messages:", data.messages.length)
           setMessages(data.messages)
           setInitialMessageSent(true) // Mark as sent since we have existing messages
+          setLastUserMessageCount(data.messages.filter((m: any) => m.role === "user").length)
         }
       } catch (error) {
         console.error("❌ Error loading chat data:", error)
@@ -262,60 +274,13 @@ export default function Chat() {
     {} as Record<string, typeof models>,
   )
 
-  // Show loading state while checking authentication or loading chat
+  // Show loading state while checking authentication
   if (loading) {
     return (
       <div className="flex flex-col w-full max-w-2xl mx-auto stretch h-[100dvh]">
         <div className="flex-1 overflow-y-auto pb-36 pt-24 px-4">
           <div className="flex justify-center items-center h-full">
             <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-blue-600"></div>
-          </div>
-        </div>
-      </div>
-    )
-  }
-
-  // Show skeleton while loading existing chat data
-  if (loadingChat && user) {
-    return (
-      <div className="flex flex-col w-full max-w-2xl mx-auto stretch h-[100dvh]">
-        <div className="flex-1 overflow-y-auto pb-36 pt-24 px-4 space-y-8">
-          {/* Skeleton for user and assistant messages */}
-          <div className="flex justify-end">
-            <div className="bg-secondary rounded-2xl px-4 py-3 max-w-[80%]">
-              <Skeleton className="h-4 w-48" />
-            </div>
-          </div>
-
-          <div className="flex justify-start">
-            <div className="w-full max-w-none space-y-3">
-              <Skeleton className="h-4 w-full" />
-              <Skeleton className="h-4 w-[90%]" />
-              <Skeleton className="h-4 w-[75%]" />
-              <Skeleton className="h-4 w-[85%]" />
-            </div>
-          </div>
-
-          <div className="flex justify-end">
-            <div className="bg-secondary rounded-2xl px-4 py-3 max-w-[80%]">
-              <Skeleton className="h-4 w-48" />
-            </div>
-          </div>
-
-          <div className="flex justify-start">
-            <div className="w-full max-w-none space-y-3">
-              <Skeleton className="h-4 w-full" />
-              <Skeleton className="h-4 w-[90%]" />
-              <Skeleton className="h-4 w-[75%]" />
-              <Skeleton className="h-4 w-[85%]" />
-            </div>
-          </div>
-        </div>
-
-        {/* Skeleton for input form */}
-        <div className="w-full fixed bottom-0 left-0 right-0 flex justify-center bg-background">
-          <div className="w-full max-w-2xl m-4">
-            <Skeleton className="h-16 w-full rounded-3xl" />
           </div>
         </div>
       </div>
@@ -353,8 +318,75 @@ export default function Chat() {
     )
   }
 
-  // Check if there are any assistant messages
-  const hasAssistantMessages = messages.some((message) => message.role === "assistant")
+  // Show skeleton while loading existing chat data (full page skeleton with form)
+  if (loadingChat) {
+    return (
+      <div className="flex flex-col w-full max-w-2xl mx-auto stretch h-[100dvh]">
+        <div className="flex-1 overflow-y-auto pb-36 pt-24 px-4 space-y-8">
+          {/* Skeleton for multiple user and assistant messages */}
+          <div className="flex justify-end">
+            <div className="bg-secondary rounded-2xl px-4 py-3 max-w-[80%]">
+              <Skeleton className="h-4 w-48" />
+            </div>
+          </div>
+
+          <div className="flex justify-start">
+            <div className="w-full max-w-none space-y-3">
+              <Skeleton className="h-4 w-full" />
+              <Skeleton className="h-4 w-[90%]" />
+              <Skeleton className="h-4 w-[75%]" />
+              <Skeleton className="h-4 w-[85%]" />
+            </div>
+          </div>
+
+          <div className="flex justify-end">
+            <div className="bg-secondary rounded-2xl px-4 py-3 max-w-[80%]">
+              <Skeleton className="h-4 w-64" />
+            </div>
+          </div>
+
+          <div className="flex justify-start">
+            <div className="w-full max-w-none space-y-3">
+              <Skeleton className="h-4 w-full" />
+              <Skeleton className="h-4 w-[95%]" />
+              <Skeleton className="h-4 w-[80%]" />
+              <Skeleton className="h-4 w-[70%]" />
+              <Skeleton className="h-4 w-[60%]" />
+            </div>
+          </div>
+
+          <div className="flex justify-end">
+            <div className="bg-secondary rounded-2xl px-4 py-3 max-w-[80%]">
+              <Skeleton className="h-4 w-56" />
+            </div>
+          </div>
+
+          <div className="flex justify-start">
+            <div className="w-full max-w-none space-y-3">
+              <Skeleton className="h-4 w-full" />
+              <Skeleton className="h-4 w-[88%]" />
+              <Skeleton className="h-4 w-[92%]" />
+            </div>
+          </div>
+        </div>
+
+        {/* Skeleton for input form */}
+        <div className="w-full fixed bottom-0 left-0 right-0 flex justify-center bg-background">
+          <div className="w-full max-w-2xl m-4">
+            <Skeleton className="h-16 w-full rounded-3xl" />
+          </div>
+        </div>
+      </div>
+    )
+  }
+
+  // Check if we should show skeleton for assistant response
+  // Show skeleton when:
+  // 1. isLoading is true (API call in progress)
+  // 2. We have user messages but no corresponding assistant messages yet
+  // 3. OR we have fewer assistant messages than user messages
+  const assistantMessageCount = messages.filter((m) => m.role === "assistant").length
+  const shouldShowAssistantSkeleton = isLoading && userMessageCount > assistantMessageCount
 
   return (
     <>
@@ -382,11 +414,10 @@ export default function Chat() {
             )
           })}
 
-          {/* Loading skeleton - only show when loading AND no assistant messages have started streaming yet */}
-          {isLoading && !hasAssistantMessages && (
+          {/* Loading skeleton for assistant response - show when waiting for assistant response */}
+          {shouldShowAssistantSkeleton && (
             <div className="flex justify-start mb-8">
               <div className="w-full max-w-none space-y-3">
-                <span>I am confused</span>
                 <Skeleton className="h-4 w-full" />
                 <Skeleton className="h-4 w-[90%]" />
                 <Skeleton className="h-4 w-[75%]" />
