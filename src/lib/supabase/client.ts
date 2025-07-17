@@ -3,9 +3,8 @@ import { createBrowserClient } from "@supabase/ssr"
 let supabaseClient: ReturnType<typeof createBrowserClient> | null = null
 
 export const createClient = () => {
-  // Check if we're in a browser environment and have the required env vars
+  // During SSR/build time, return a mock client to prevent errors
   if (typeof window === "undefined") {
-    // During SSR/build time, return a mock client to prevent errors
     return {
       auth: {
         getSession: () => Promise.resolve({ data: { session: null }, error: null }),
@@ -23,13 +22,23 @@ export const createClient = () => {
     } as any
   }
 
-  // Check for required environment variables
+  // In browser environment, get the environment variables
   const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL
   const supabaseAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY
 
+  console.log("🔍 Browser Supabase config check:", {
+    hasUrl: !!supabaseUrl,
+    hasKey: !!supabaseAnonKey,
+    url: supabaseUrl ? `${supabaseUrl.substring(0, 20)}...` : "undefined",
+  })
+
   if (!supabaseUrl || !supabaseAnonKey) {
-    console.warn("⚠️ Supabase environment variables not found. Auth features will be disabled.")
-    // Return a mock client for development/build
+    console.error("❌ Missing Supabase environment variables:", {
+      NEXT_PUBLIC_SUPABASE_URL: supabaseUrl ? "✅ Set" : "❌ Missing",
+      NEXT_PUBLIC_SUPABASE_ANON_KEY: supabaseAnonKey ? "✅ Set" : "❌ Missing",
+    })
+
+    // Return a mock client for missing config
     return {
       auth: {
         getSession: () => Promise.resolve({ data: { session: null }, error: { message: "Supabase not configured" } }),
@@ -50,9 +59,18 @@ export const createClient = () => {
     } as any
   }
 
+  console.log("✅ Creating browser Supabase client with valid config")
+
   // Create a singleton client to avoid multiple instances
   if (!supabaseClient) {
-    supabaseClient = createBrowserClient(supabaseUrl, supabaseAnonKey)
+    supabaseClient = createBrowserClient(supabaseUrl, supabaseAnonKey, {
+      auth: {
+        persistSession: true,
+        autoRefreshToken: true,
+        detectSessionInUrl: true,
+        flowType: "pkce",
+      },
+    })
   }
   return supabaseClient
 }
