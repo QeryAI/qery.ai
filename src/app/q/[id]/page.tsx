@@ -1,7 +1,6 @@
 "use client"
 
 import type React from "react"
-
 import { useEffect, useRef, useState } from "react"
 import { useRouter } from "next/navigation"
 import { useInitialQuery } from "@/context/InitialQueryContext"
@@ -25,6 +24,7 @@ import { Skeleton } from "@/components/ui/skeleton"
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
 import { LoginModal } from "@/components/auth/login-modal"
+import { useParams } from "next/navigation"
 
 const models = [
   // xAI Models
@@ -75,7 +75,7 @@ const renderMarkdown = (text: string) => {
 export default function Chat() {
   const { user, loading } = useAuth()
   const router = useRouter()
-  const { initialQuery } = useInitialQuery()
+  const { initialQuery, setInitialQuery } = useInitialQuery()
   const [isTextareaFocused, setIsTextareaFocused] = useState(false)
   const [isGlobeEnabled, setIsGlobeEnabled] = useState(false)
   const [selectedModel, setSelectedModel] = useState(models[2].value) // Default to GPT-4o
@@ -83,24 +83,23 @@ export default function Chat() {
   const fileInputRef = useRef<HTMLInputElement>(null)
   const chatBottomRef = useRef<HTMLDivElement>(null)
   const [isEllipsisOpen, setIsEllipsisOpen] = useState(false)
+  const [chatData, setChatData] = useState<{ id: string; title: string } | null>(null)
+  const [loadingChat, setLoadingChat] = useState(true)
+  const [initialMessageSent, setInitialMessageSent] = useState(false)
+  const [lastUserMessageCount, setLastUserMessageCount] = useState(0)
+  const params = useParams()
 
   console.log("🎯 Chat component rendered")
   console.log("📝 Initial query:", initialQuery)
   console.log("👤 User:", user?.email || "Not logged in")
+  console.log("🆔 Chat ID:", params.id)
 
-  // Redirect to search if no user after loading is complete
-  // useEffect(() => {
-  //   if (!loading && !user) {
-  //     console.log("❌ No user found, redirecting to search...")
-  //     // router.push("/search")
-  //   }
-  // }, [user, loading, router])
-
-  const { messages, input, handleInputChange, handleSubmit, isLoading, append, error } = useChat({
+  const { messages, input, handleInputChange, handleSubmit, isLoading, append, error, setMessages } = useChat({
     api: "/api/chat",
     body: {
       webSearch: isGlobeEnabled,
       model: selectedModel,
+      chatId: params.id, // Pass the chat ID to the API
     },
     onFinish: (message) => {
       console.log("✅ Chat finished with message:", message)
@@ -112,7 +111,6 @@ export default function Chat() {
     },
     onResponse: (response) => {
       console.log("📡 Chat response received:", response.status, response.statusText)
-      console.log("📡 Response headers:", Object.fromEntries(response.headers.entries()))
     },
   })
 
@@ -120,27 +118,86 @@ export default function Chat() {
   console.log("⏳ Is loading:", isLoading)
   console.log("❌ Error:", error)
 
-  // Check if there are any assistant messages
-  const hasAssistantMessages = messages.some((message) => message.role === "assistant")
+  // Track user message count to detect when we need to show skeleton for assistant response
+  const userMessageCount = messages.filter((m) => m.role === "user").length
 
-  // Send initial query when component mounts (only if user is authenticated)
+  // Update last user message count when it changes
+  useEffect(() => {
+    if (userMessageCount > lastUserMessageCount) {
+      setLastUserMessageCount(userMessageCount)
+    }
+  }, [userMessageCount, lastUserMessageCount])
+
+  // Load existing chat and messages when component mounts
+  useEffect(() => {
+    const loadChatData = async () => {
+      if (!user || !params.id) {
+        setLoadingChat(false)
+        return
+      }
+
+      try {
+        console.log("🔄 Loading chat data for:", params.id)
+        const response = await fetch(`/api/chat/${params.id}`, {
+          credentials: "include",
+        })
+
+        if (!response.ok) {
+          if (response.status === 404) {
+            console.log("📝 Chat not found, will be created on first message")
+            setLoadingChat(false)
+            return
+          }
+          throw new Error(`Failed to load chat: ${response.status}`)
+        }
+
+        const data = await response.json()
+        console.log("✅ Chat data loaded:", data)
+
+        setChatData(data.chat)
+
+        // Set existing messages if any
+        if (data.messages && data.messages.length > 0) {
+          console.log("📨 Setting existing messages:", data.messages.length)
+          setMessages(data.messages)
+          setInitialMessageSent(true) // Mark as sent since we have existing messages
+          setLastUserMessageCount(data.messages.filter((m: any) => m.role === "user").length)
+        }
+      } catch (error) {
+        console.error("❌ Error loading chat data:", error)
+      } finally {
+        setLoadingChat(false)
+      }
+    }
+
+    loadChatData()
+  }, [user, params.id, setMessages])
+
+  // Send initial query when component mounts (only if no existing messages and user is authenticated)
   useEffect(() => {
     console.log(
-      "🔄 useEffect triggered - initialQuery:",
+      "🔄 Initial query effect - initialQuery:",
       initialQuery,
       "messages.length:",
       messages.length,
       "user:",
       !!user,
+      "loadingChat:",
+      loadingChat,
+      "initialMessageSent:",
+      initialMessageSent,
     )
 
-    if (initialQuery && messages.length === 0 && user) {
+    if (initialQuery && messages.length === 0 && user && !loadingChat && !initialMessageSent && !isLoading) {
       console.log("🚀 Sending initial query:", initialQuery)
+      setInitialMessageSent(true) // Prevent duplicate sends
 
       // Use append to add the message and trigger the API call
       const messageContent = initialQuery.trim()
-
       console.log("📤 Using append to send message:", messageContent)
+
+      // Clear the initial query to prevent re-sending
+      setInitialQuery("")
 
       // The append function from useChat automatically handles the API call
       append({
@@ -148,7 +205,7 @@ export default function Chat() {
         content: messageContent,
       })
     }
-  }, [initialQuery, messages.length, append, user])
+  }, [initialQuery, messages.length, append, user, loadingChat, initialMessageSent, isLoading, setInitialQuery])
 
   // Auto-scroll to bottom when new messages arrive
   useEffect(() => {
@@ -156,9 +213,8 @@ export default function Chat() {
     chatBottomRef.current?.scrollIntoView({ behavior: "smooth" })
   }, [messages])
 
-  // Add this useEffect after the existing useEffects, around line 120
+  // Close login modal when user logs in
   useEffect(() => {
-    // Close login modal when user logs in
     if (user && loginModalOpen) {
       console.log("✅ User logged in, closing login modal")
       setLoginModalOpen(false)
@@ -198,7 +254,11 @@ export default function Chat() {
     console.log("📤 Submitting form with data:", { webSearch: isGlobeEnabled, model: selectedModel })
 
     handleSubmit(e, {
-      data: { webSearch: isGlobeEnabled, model: selectedModel },
+      data: {
+        webSearch: isGlobeEnabled,
+        model: selectedModel,
+        ...(typeof params.id === "string" && { chatId: params.id }),
+      },
     })
   }
 
@@ -220,10 +280,7 @@ export default function Chat() {
       <div className="flex flex-col w-full max-w-2xl mx-auto stretch h-[100dvh]">
         <div className="flex-1 overflow-y-auto pb-36 pt-24 px-4">
           <div className="flex justify-center items-center h-full">
-            <div className="animate-pulse text-center">
-              <h1 className="text-lg font-medium mb-2">Loading...</h1>
-              <p className="text-sm text-muted-foreground">Checking authentication...</p>
-            </div>
+            <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-blue-600"></div>
           </div>
         </div>
       </div>
@@ -239,7 +296,7 @@ export default function Chat() {
             <div className="flex justify-center items-center h-full">
               <div className="text-center space-y-4">
                 <div className="text-6xl mb-4">🔒</div>
-                <h1 className="text-2xl font-bold">Authentication Required!</h1>
+                <h1 className="text-2xl font-bold">Authentication Required</h1>
                 <p className="text-muted-foreground max-w-md">
                   You need to be logged in to access this chat. Please log in to continue your conversation.
                 </p>
@@ -261,6 +318,76 @@ export default function Chat() {
     )
   }
 
+  // Show skeleton while loading existing chat data (full page skeleton with form)
+  if (loadingChat) {
+    return (
+      <div className="flex flex-col w-full max-w-2xl mx-auto stretch h-[100dvh]">
+        <div className="flex-1 overflow-y-auto pb-36 pt-24 px-4 space-y-8">
+          {/* Skeleton for multiple user and assistant messages */}
+          <div className="flex justify-end">
+            <div className="bg-secondary rounded-2xl px-4 py-3 max-w-[80%]">
+              <Skeleton className="h-4 w-48" />
+            </div>
+          </div>
+
+          <div className="flex justify-start">
+            <div className="w-full max-w-none space-y-3">
+              <Skeleton className="h-4 w-full" />
+              <Skeleton className="h-4 w-[90%]" />
+              <Skeleton className="h-4 w-[75%]" />
+              <Skeleton className="h-4 w-[85%]" />
+            </div>
+          </div>
+
+          <div className="flex justify-end">
+            <div className="bg-secondary rounded-2xl px-4 py-3 max-w-[80%]">
+              <Skeleton className="h-4 w-64" />
+            </div>
+          </div>
+
+          <div className="flex justify-start">
+            <div className="w-full max-w-none space-y-3">
+              <Skeleton className="h-4 w-full" />
+              <Skeleton className="h-4 w-[95%]" />
+              <Skeleton className="h-4 w-[80%]" />
+              <Skeleton className="h-4 w-[70%]" />
+              <Skeleton className="h-4 w-[60%]" />
+            </div>
+          </div>
+
+          <div className="flex justify-end">
+            <div className="bg-secondary rounded-2xl px-4 py-3 max-w-[80%]">
+              <Skeleton className="h-4 w-56" />
+            </div>
+          </div>
+
+          <div className="flex justify-start">
+            <div className="w-full max-w-none space-y-3">
+              <Skeleton className="h-4 w-full" />
+              <Skeleton className="h-4 w-[88%]" />
+              <Skeleton className="h-4 w-[92%]" />
+            </div>
+          </div>
+        </div>
+
+        {/* Skeleton for input form */}
+        <div className="w-full fixed bottom-0 left-0 right-0 flex justify-center bg-background">
+          <div className="w-full max-w-2xl m-4">
+            <Skeleton className="h-16 w-full rounded-3xl" />
+          </div>
+        </div>
+      </div>
+    )
+  }
+
+  // Check if we should show skeleton for assistant response
+  // Show skeleton when:
+  // 1. isLoading is true (API call in progress)
+  // 2. We have user messages but no corresponding assistant messages yet
+  // 3. OR we have fewer assistant messages than user messages
+  const assistantMessageCount = messages.filter((m) => m.role === "assistant").length
+  const shouldShowAssistantSkeleton = isLoading && userMessageCount > assistantMessageCount
+
   return (
     <>
       <div className="flex flex-col w-full max-w-2xl mx-auto stretch h-[100dvh]">
@@ -272,7 +399,7 @@ export default function Chat() {
               <div key={message.id} className="mb-8">
                 {message.role === "user" ? (
                   <div className="flex justify-end">
-                  <div className="bg-secondary prose prose-gray dark:prose-invert rounded-2xl px-4 py-3 max-w-[80%] break-words">
+                    <div className="bg-secondary prose prose-gray dark:prose-invert rounded-2xl px-4 py-3 max-w-[80%] break-words">
                       {message.content}
                     </div>
                   </div>
@@ -287,8 +414,8 @@ export default function Chat() {
             )
           })}
 
-          {/* Loading skeleton - only show when loading AND no assistant messages have started streaming yet */}
-          {isLoading && !hasAssistantMessages && (
+          {/* Loading skeleton for assistant response - show when waiting for assistant response */}
+          {shouldShowAssistantSkeleton && (
             <div className="flex justify-start mb-8">
               <div className="w-full max-w-none space-y-3">
                 <Skeleton className="h-4 w-full" />
@@ -316,7 +443,6 @@ export default function Chat() {
 
         {/* Input and MoreVertical icon container */}
         <div className="w-full fixed bottom-0 left-0 right-0 flex justify-center z-50 bg-background">
-          {/* The input form grows/shrinks with screen size */}
           {/* Fixed input form - Higher z-index than footer */}
           <form
             onSubmit={onSubmit}

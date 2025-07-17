@@ -4,6 +4,7 @@ import { anthropic } from "@ai-sdk/anthropic"
 import { mistral } from "@ai-sdk/mistral"
 import { deepseek } from "@ai-sdk/deepseek"
 import { streamText } from "ai"
+import { createClientForRequest } from "@/lib/supabase/server"
 
 // Allow streaming responses up to 30 seconds
 export const maxDuration = 30
@@ -19,13 +20,15 @@ interface TavilyResponse {
   results: TavilySearchResult[]
 }
 
-async function searchTavily(query: string): Promise<string> {
+async function searchTavily(
+  query: string,
+): Promise<{ results: string; citations: Array<{ url: string; title: string; content: string; score: number }> }> {
   console.log("🔍 Starting Tavily search for query:", query)
 
   try {
     if (!process.env.TAVILY_API_KEY) {
       console.warn("⚠️ TAVILY_API_KEY not found, skipping web search")
-      return ""
+      return { results: "", citations: [] }
     }
 
     const response = await fetch("https://api.tavily.com/search", {
@@ -64,44 +67,269 @@ Content: ${result.content}
       .join("\n---\n")
 
     console.log("✅ Tavily search completed successfully")
-    return searchContext || ""
+    return {
+      results: searchContext || "",
+      citations: data.results || [],
+    }
   } catch (error) {
     console.error("❌ Tavily search error:", error)
-    return ""
+    return { results: "", citations: [] }
   }
 }
 
 function getModelProvider(modelId: string) {
   console.log("🤖 Getting provider for model:", modelId)
 
-  // xAI models
-  if (modelId.startsWith("grok")) {
-    return xai(modelId)
-  }
+  try {
+    // xAI models
+    if (modelId.startsWith("grok")) {
+      return { provider: xai(modelId), providerName: "xAI" }
+    }
 
-  // OpenAI models
-  if (modelId.startsWith("gpt") || modelId.includes("openai")) {
-    return openai(modelId.replace("openai-", ""))
-  }
+    // OpenAI models
+    if (modelId.startsWith("gpt") || modelId.includes("openai")) {
+      return { provider: openai(modelId.replace("openai-", "")), providerName: "OpenAI" }
+    }
 
-  // Anthropic models
-  if (modelId.startsWith("claude")) {
-    return anthropic(modelId)
-  }
+    // Anthropic models
+    if (modelId.startsWith("claude")) {
+      return { provider: anthropic(modelId), providerName: "Anthropic" }
+    }
 
-  // Mistral models
-  if (modelId.startsWith("mistral")) {
-    return mistral(modelId)
-  }
+    // Mistral models
+    if (modelId.startsWith("mistral")) {
+      return { provider: mistral(modelId), providerName: "Mistral" }
+    }
 
-  // DeepSeek models
-  if (modelId.startsWith("deepseek")) {
-    return deepseek(modelId)
-  }
+    // DeepSeek models
+    if (modelId.startsWith("deepseek")) {
+      return { provider: deepseek(modelId), providerName: "DeepSeek" }
+    }
 
-  // Default to OpenAI
-  console.log("⚠️ Unknown model, defaulting to OpenAI:", modelId)
-  return openai("gpt-4o")
+    // Default to OpenAI
+    console.log("⚠️ Unknown model, defaulting to OpenAI:", modelId)
+    return { provider: openai("gpt-4o"), providerName: "OpenAI" }
+  } catch (error) {
+    console.error("❌ Error getting model provider:", error)
+    // Fallback to OpenAI
+    return { provider: openai("gpt-4o"), providerName: "OpenAI" }
+  }
+}
+
+// Helper function to ensure chat exists and user has access
+async function ensureChatExists(
+  request: Request,
+  chatId: string,
+  userId: string,
+  userMessage?: string,
+): Promise<{ exists: boolean; error?: any }> {
+  try {
+    console.log("🔍 Checking if chat exists:", chatId, "for user:", userId)
+
+    const supabase = createClientForRequest(request)
+
+    // First, try to select the chat
+    const { data: existingChat, error: selectError } = await supabase
+      .from("chats")
+      .select("id, user_id")
+      .eq("id", chatId)
+      .eq("user_id", userId)
+      .single()
+
+    if (selectError) {
+      if (selectError.code === "PGRST116") {
+        // Chat doesn't exist, let's create it
+        console.log("📝 Chat doesn't exist, creating it...")
+
+        // Generate a title from the user message or use default
+        const title = userMessage ? userMessage.slice(0, 100) : "New Chat"
+
+        // Use upsert to handle potential race conditions
+        const { data: newChat, error: upsertError } = await supabase
+          .from("chats")
+          .upsert(
+            {
+              id: chatId,
+              user_id: userId,
+              title,
+              starred: false,
+              turn_count: 0,
+              total_messages: 0,
+            },
+            {
+              onConflict: "id",
+              ignoreDuplicates: false,
+            },
+          )
+          .select("id")
+          .single()
+
+        if (upsertError) {
+          console.error("❌ Error upserting chat:", upsertError)
+
+          // If it's still a duplicate key error, the chat might have been created by another request
+          // Let's try to select it again
+          if (upsertError.code === "23505") {
+            console.log("🔄 Duplicate key error, trying to select existing chat...")
+            const { data: retryChat, error: retryError } = await supabase
+              .from("chats")
+              .select("id, user_id")
+              .eq("id", chatId)
+              .eq("user_id", userId)
+              .single()
+
+            if (retryError) {
+              console.error("❌ Error on retry select:", retryError)
+              return { exists: false, error: retryError }
+            }
+
+            if (retryChat) {
+              console.log("✅ Chat found on retry")
+              return { exists: true }
+            }
+          }
+
+          return { exists: false, error: upsertError }
+        }
+
+        console.log("✅ Chat created successfully:", newChat?.id || chatId)
+        return { exists: true }
+      } else {
+        console.error("❌ Error selecting chat:", selectError)
+        return { exists: false, error: selectError }
+      }
+    }
+
+    if (existingChat) {
+      console.log("✅ Chat exists and belongs to user")
+      return { exists: true }
+    }
+
+    console.log("❌ Chat exists but doesn't belong to user")
+    return { exists: false, error: new Error("Chat not accessible") }
+  } catch (error) {
+    console.error("❌ Exception in ensureChatExists:", error)
+    return { exists: false, error }
+  }
+}
+
+// Helper function to save message directly using server client
+async function saveMessageToDatabase(
+  request: Request,
+  params: {
+    chatId: string
+    userId: string
+    role: "user" | "assistant"
+    content: string
+    turnNumber: number
+    messageOrder: number
+    modelProvider?: string
+    modelName?: string
+    webSearchUsed?: boolean
+    processingTimeMs?: number
+    generationTimeMs?: number
+    tokenCount?: number
+    citations?: Array<{
+      url: string
+      title: string
+      content: string
+      score?: number
+    }>
+  },
+): Promise<{ messageId?: string; error?: any }> {
+  try {
+    console.log("💾 Starting saveMessageToDatabase with params:", {
+      chatId: params.chatId,
+      userId: params.userId,
+      role: params.role,
+      contentLength: params.content.length,
+      turnNumber: params.turnNumber,
+      messageOrder: params.messageOrder,
+    })
+
+    // First ensure the chat exists and user has access
+    const { exists, error: chatError } = await ensureChatExists(
+      request,
+      params.chatId,
+      params.userId,
+      params.role === "user" ? params.content : undefined,
+    )
+
+    if (!exists || chatError) {
+      console.error("❌ Chat doesn't exist or user doesn't have access:", chatError)
+      return { error: chatError || new Error("Chat not accessible") }
+    }
+
+    const supabase = createClientForRequest(request)
+
+    if (typeof supabase.from !== "function") {
+      const error = new Error("Supabase server client is not properly initialized - from is not a function")
+      console.error("❌", error.message)
+      return { error }
+    }
+
+    const messageData: any = {
+      chat_id: params.chatId,
+      role: params.role,
+      content: params.content,
+      turn_number: params.turnNumber,
+      message_order: params.messageOrder,
+      created_at: new Date().toISOString(),
+    }
+
+    // Add user-specific fields
+    if (params.role === "user") {
+      messageData.user_query_length = params.content.length
+    }
+
+    // Add assistant-specific fields
+    if (params.role === "assistant") {
+      messageData.model_provider = params.modelProvider
+      messageData.model_name = params.modelName
+      messageData.web_search_used = params.webSearchUsed || false
+      messageData.processing_time_ms = params.processingTimeMs
+      messageData.generation_time_ms = params.generationTimeMs
+      messageData.token_count = params.tokenCount
+      messageData.citations = params.citations || []
+    }
+
+    console.log("💾 Attempting to save message with data:", {
+      ...messageData,
+      content: messageData.content.substring(0, 100) + "...",
+    })
+
+    const { data, error } = await supabase.from("messages").insert(messageData).select("id").single()
+
+    console.log("🔍 Database operation completed:")
+    console.log("🔍 Data:", data)
+    console.log("🔍 Error:", error)
+
+    if (error) {
+      console.error("❌ Error saving message to database:", {
+        message: error.message,
+        details: error.details,
+        hint: error.hint,
+        code: error.code,
+      })
+      return { error }
+    }
+
+    if (!data || !data.id) {
+      const noDataError = new Error("No data returned from database insert")
+      console.error("❌", noDataError.message)
+      return { error: noDataError }
+    }
+
+    console.log("✅ Message saved successfully with ID:", data.id)
+    return { messageId: data.id }
+  } catch (error: any) {
+    console.error("❌ Exception in saveMessageToDatabase:", {
+      name: error?.name,
+      message: error?.message,
+      stack: error?.stack,
+    })
+    return { error }
+  }
 }
 
 export async function POST(req: Request) {
@@ -109,9 +337,14 @@ export async function POST(req: Request) {
 
   try {
     const body = await req.json()
-    console.log("📝 Request body:", JSON.stringify(body, null, 2))
+    console.log("📝 Request body received:", {
+      messagesCount: body.messages?.length,
+      webSearch: body.webSearch,
+      model: body.model,
+      chatId: body.chatId,
+    })
 
-    const { messages, webSearch = false, model = "gpt-4o" } = body
+    const { messages, webSearch = false, model = "gpt-4o", chatId } = body
 
     if (!messages || !Array.isArray(messages)) {
       console.error("❌ Invalid messages format:", messages)
@@ -121,24 +354,72 @@ export async function POST(req: Request) {
       })
     }
 
-    console.log("💬 Messages count:", messages.length)
-    console.log("🌐 Web search enabled:", webSearch)
-    console.log("🤖 Model:", model)
+    if (!chatId) {
+      console.error("❌ No chatId provided")
+      return new Response(JSON.stringify({ error: "Chat ID is required" }), {
+        status: 400,
+        headers: { "Content-Type": "application/json" },
+      })
+    }
 
-    let systemPrompt = "You are a helpful AI assistant. Provide accurate and helpful responses."
+    // Get authenticated user using the request-aware client
+    console.log("🔐 Checking authentication...")
+    const supabase = createClientForRequest(req)
+    const {
+      data: { user },
+      error: authError,
+    } = await supabase.auth.getUser()
+
+    if (authError) {
+      console.error("❌ Authentication error:", authError)
+      return new Response(JSON.stringify({ error: "Authentication failed", details: authError.message }), {
+        status: 401,
+        headers: { "Content-Type": "application/json" },
+      })
+    }
+
+    if (!user) {
+      console.error("❌ No user found")
+      return new Response(JSON.stringify({ error: "Authentication required" }), {
+        status: 401,
+        headers: { "Content-Type": "application/json" },
+      })
+    }
+
+    console.log("✅ User authenticated:", user.email)
+
     const userMessage = messages[messages.length - 1]?.content || ""
-    console.log("👤 User message:", userMessage)
+    if (!userMessage.trim()) {
+      console.error("❌ Empty user message")
+      return new Response(JSON.stringify({ error: "Message content is required" }), {
+        status: 400,
+        headers: { "Content-Type": "application/json" },
+      })
+    }
+
+    console.log("👤 User message:", userMessage.substring(0, 100) + "...")
+
+    // Calculate turn number - simple approach
+    const turnNumber = Math.ceil(messages.length / 2)
+    console.log("🔢 Turn number:", turnNumber)
+
+    let citations: Array<{ url: string; title: string; content: string; score: number }> = []
+    const processingStartTime = Date.now()
+
+    // Prepare system prompt
+    let systemPrompt = "You are a helpful AI assistant. Provide accurate and helpful responses."
 
     // If web search is enabled, search first and add context
     if (webSearch && userMessage) {
       console.log("🔍 Performing web search...")
       const searchResults = await searchTavily(userMessage)
+      citations = searchResults.citations
 
-      if (searchResults) {
+      if (searchResults.results) {
         systemPrompt = `You are a helpful AI assistant. Use the following web search results to provide accurate and up-to-date information. Cite sources when relevant.
 
 Web Search Results:
-${searchResults}
+${searchResults.results}
 
 Based on these search results, please provide a comprehensive answer to the user's question.`
         console.log("✅ Web search results added to system prompt")
@@ -147,21 +428,87 @@ Based on these search results, please provide a comprehensive answer to the user
       }
     }
 
+    // Save user message to database
+    console.log("💾 Saving user message to database...")
+    const { messageId: userMessageId, error: userSaveError } = await saveMessageToDatabase(req, {
+      chatId,
+      userId: user.id,
+      role: "user",
+      content: userMessage,
+      turnNumber,
+      messageOrder: 1,
+    })
+
+    if (userSaveError) {
+      console.error("❌ Error saving user message:", userSaveError)
+      return new Response(JSON.stringify({ error: "Failed to save user message", details: userSaveError.message }), {
+        status: 500,
+        headers: { "Content-Type": "application/json" },
+      })
+    }
+
+    console.log("✅ User message saved with ID:", userMessageId)
+
     // Get the appropriate model provider
-    const modelProvider = getModelProvider(model)
-    console.log("🎯 Using model provider for:", model)
+    const { provider: modelProvider, providerName } = getModelProvider(model)
+    console.log("🎯 Using model provider:", providerName, "for model:", model)
 
     // Prepare messages with system prompt
     const processedMessages = [{ role: "system", content: systemPrompt }, ...messages]
     console.log("📋 Processed messages count:", processedMessages.length)
 
     console.log("🎯 Calling AI provider with model:", model)
+    const generationStartTime = Date.now()
 
     const result = streamText({
       model: modelProvider,
       messages: processedMessages,
       temperature: 0.7,
       maxTokens: 2000,
+      onFinish: async (finishResult) => {
+        try {
+          const generationEndTime = Date.now()
+          const processingTime = generationEndTime - processingStartTime
+          const generationTime = generationEndTime - generationStartTime
+
+          console.log("✅ AI generation finished")
+          console.log("⏱️ Processing time:", processingTime, "ms")
+          console.log("⏱️ Generation time:", generationTime, "ms")
+          console.log("📊 Token count:", finishResult.usage?.totalTokens)
+          console.log("📝 Response length:", finishResult.text?.length)
+
+          if (!finishResult.text) {
+            console.error("❌ No text in finish result")
+            return
+          }
+
+          // Save assistant message to database
+          console.log("💾 Saving assistant message to database...")
+          const { messageId: assistantMessageId, error: assistantSaveError } = await saveMessageToDatabase(req, {
+            chatId,
+            userId: user.id,
+            role: "assistant",
+            content: finishResult.text,
+            turnNumber,
+            messageOrder: 2,
+            modelProvider: providerName,
+            modelName: model,
+            webSearchUsed: webSearch,
+            processingTimeMs: processingTime,
+            generationTimeMs: generationTime,
+            tokenCount: finishResult.usage?.totalTokens,
+            citations: citations.length > 0 ? citations : undefined,
+          })
+
+          if (assistantSaveError) {
+            console.error("❌ Error saving assistant message:", assistantSaveError)
+          } else {
+            console.log("✅ Assistant message saved with ID:", assistantMessageId)
+          }
+        } catch (error) {
+          console.error("❌ Error in onFinish callback:", error)
+        }
+      },
     })
 
     console.log("✅ AI provider streamText call successful")
@@ -170,22 +517,18 @@ Based on these search results, please provide a comprehensive answer to the user
     console.log("📤 Returning streaming response")
 
     return response
-  } catch (error) {
+  } catch (error: any) {
     console.error("❌ Chat API error:", error)
-    if (error instanceof Error) {
-      console.error("📊 Error details:", {
-        name: error.name,
-        message: error.message,
-        stack: error.stack,
-      })
-    } else {
-      console.error("📊 Error details:", error)
-    }
+    console.error("📊 Error details:", {
+      name: error?.name,
+      message: error?.message,
+      stack: error?.stack,
+    })
 
     return new Response(
       JSON.stringify({
         error: "Failed to process request",
-        details: error instanceof Error ? error.message : String(error),
+        details: error?.message || "Unknown error",
       }),
       {
         status: 500,
