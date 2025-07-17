@@ -1,8 +1,10 @@
 import { createClientForRequest } from "@/lib/supabase/server"
 
-export async function GET(request: Request, { params }: { params: { chatId: string } }) {
+export async function GET(request: Request, { params }: { params: Promise<{ chatId: string }> }) {
   try {
-    console.log("🔍 Loading chat messages for:", params.chatId)
+    // Await params before accessing properties
+    const { chatId } = await params
+    console.log("🔍 Loading chat messages for:", chatId)
 
     const supabase = createClientForRequest(request)
 
@@ -21,7 +23,7 @@ export async function GET(request: Request, { params }: { params: { chatId: stri
     const { data: chat, error: chatError } = await supabase
       .from("chats")
       .select("id, title, user_id")
-      .eq("id", params.chatId)
+      .eq("id", chatId)
       .eq("user_id", user.id)
       .single()
 
@@ -34,7 +36,7 @@ export async function GET(request: Request, { params }: { params: { chatId: stri
     const { data: messages, error: messagesError } = await supabase
       .from("messages")
       .select("*")
-      .eq("chat_id", params.chatId)
+      .eq("chat_id", chatId)
       .order("turn_number", { ascending: true })
       .order("message_order", { ascending: true })
 
@@ -45,8 +47,8 @@ export async function GET(request: Request, { params }: { params: { chatId: stri
 
     console.log("✅ Loaded", messages?.length || 0, "messages for chat:", chat.title)
 
-    // Define a type for the message row
-    type MessageRow = {
+    // Define the type for a message row
+    interface MessageRow {
       id: string
       role: string
       content: string
