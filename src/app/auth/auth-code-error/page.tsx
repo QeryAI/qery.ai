@@ -1,21 +1,27 @@
 "use client"
 import { Button } from "@/components/ui/button"
+import { useSearchParams } from "next/navigation"
 import { useAuth } from "@/components/auth/auth-provider"
-import { useState } from "react"
+import { useState, useEffect } from "react"
 import { LoginModal } from "@/components/auth/login-modal"
+import { Suspense } from "react"
 
-export default function AuthCodeError({
-  searchParams,
-}: {
-  searchParams: { error?: string; description?: string }
-}) {
+
+function AuthCodeErrorContent() {
   const { clearAuthState } = useAuth()
-  const error = searchParams.error
-  const description = searchParams.description
-
+  const searchParams = useSearchParams()
   const [loginModalOpen, setLoginModalOpen] = useState(false)
-
-  const getErrorMessage = (errorCode?: string) => {
+  const [error, setError] = useState<string | null>(null)
+  const [description, setDescription] = useState<string | null>(null)
+  
+    useEffect(() => {
+        if (searchParams) {
+          setError(searchParams.get("error"))
+          setDescription(searchParams.get("description"))
+        }
+      }, [searchParams])
+  
+  const getErrorMessage = (errorCode?: string | null) => {
     switch (errorCode) {
       case "pkce_error":
         return "Authentication security check failed. This usually happens when the login process is interrupted."
@@ -34,7 +40,7 @@ export default function AuthCodeError({
     }
   }
 
-  const getWhyThisHappens = (errorCode?: string) => {
+  const getWhyThisHappens = (errorCode?: string | null) => {
     switch (errorCode) {
       case "pkce_error":
         return [
@@ -89,7 +95,7 @@ export default function AuthCodeError({
     }
   }
 
-  const getHowToFix = (errorCode?: string) => {
+  const getHowToFix = (errorCode?: string | null) => {
     switch (errorCode) {
       case "pkce_error":
         return [
@@ -222,5 +228,20 @@ export default function AuthCodeError({
       </div>
       <LoginModal open={loginModalOpen} onOpenChange={setLoginModalOpen} />
     </>
+  )
+}
+
+
+export default function AuthCodeError() {
+  return (
+    <Suspense
+      fallback={
+        <div className="min-h-screen flex items-center justify-center">
+          <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-blue-600"></div>
+        </div>
+      }
+    >
+      <AuthCodeErrorContent />
+    </Suspense>
   )
 }

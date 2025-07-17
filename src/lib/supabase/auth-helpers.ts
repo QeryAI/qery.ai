@@ -1,7 +1,7 @@
 import { createClient } from "@/lib/supabase/server"
 
 export async function checkIfUserExists(email: string): Promise<boolean> {
-  const supabase = createClient()
+  const supabase = await createClient()
 
   const { data, error } = await supabase.from("profiles").select("id").eq("email", email).single()
 
@@ -9,7 +9,7 @@ export async function checkIfUserExists(email: string): Promise<boolean> {
 }
 
 export async function handleNewUserWelcome(userId: string, email: string) {
-  const supabase = createClient()
+  const supabase = await createClient()
 
   // Update profile to mark welcome email as sent (by Supabase)
   await supabase.from("profiles").upsert({
@@ -39,7 +39,7 @@ export async function handleAuthStateChange(event: string, userId: string, email
 }
 
 async function checkIfNewUser(userId: string): Promise<boolean> {
-  const supabase = createClient()
+  const supabase = await createClient()
 
   const { data: profile } = await supabase
     .from("profiles")
