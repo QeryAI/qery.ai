@@ -88,14 +88,6 @@ export default function Chat() {
   console.log("📝 Initial query:", initialQuery)
   console.log("👤 User:", user?.email || "Not logged in")
 
-  // Redirect to search if no user after loading is complete
-  // useEffect(() => {
-  //   if (!loading && !user) {
-  //     console.log("❌ No user found, redirecting to search...")
-  //     // router.push("/search")
-  //   }
-  // }, [user, loading, router])
-
   const { messages, input, handleInputChange, handleSubmit, isLoading, append, error } = useChat({
     api: "/api/chat",
     body: {
