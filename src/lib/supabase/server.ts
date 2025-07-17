@@ -1,4 +1,5 @@
 import { createServerClient } from "@supabase/ssr"
+import { cookies } from "next/headers"
 
 export const createClient = async () => {
   // Check for required environment variables
@@ -49,55 +50,35 @@ export const createClient = async () => {
     } as any
   }
 
-  // Dynamically import cookies only when we're in a server context
-  let cookieStore: any = null
-  try {
-    const { cookies } = await import("next/headers")
-    cookieStore = await cookies()
-    console.log("✅ Successfully imported cookies")
-  } catch (error: any) {
-    console.warn("⚠️ Could not import next/headers, using fallback cookie handling:", error?.message)
-  }
-
   console.log("✅ Creating server Supabase client with valid config")
+
+  const cookieStore = await cookies()
 
   return createServerClient(supabaseUrl, supabaseAnonKey, {
     cookies: {
-      get(name: string) {
-        if (cookieStore) {
-          try {
-            const cookie = cookieStore.get(name)
-            return cookie?.value
-          } catch (error) {
-            console.log("Cookie get error:", error)
-            return undefined
-          }
-        }
-        return undefined
+      getAll() {
+        const allCookies = cookieStore.getAll()
+        console.log(
+          "🍪 Getting all cookies:",
+          allCookies.map((c) => `${c.name}=${c.value ? "present" : "empty"}`),
+        )
+        return allCookies
       },
-      set(name: string, value: string, options: any) {
-        if (cookieStore) {
-          try {
-            cookieStore.set({ name, value, ...options })
-          } catch (error) {
-            console.log("Cookie setting error:", error)
-          }
-        }
-      },
-      remove(name: string, options: any) {
-        if (cookieStore) {
-          try {
-            cookieStore.set({ name, value: "", ...options })
-          } catch (error) {
-            console.log("Cookie removal error:", error)
-          }
+      setAll(cookiesToSet) {
+        try {
+          cookiesToSet.forEach(({ name, value, options }) => {
+            console.log(`🍪 Setting cookie ${name}`)
+            cookieStore.set(name, value, options)
+          })
+        } catch (error) {
+          console.log("🍪 Cookie setting error:", error)
         }
       },
     },
   })
 }
 
-// Synchronous version for contexts where async is not possible
+// Synchronous version for API routes
 export const createClientSync = () => {
   const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL
   const supabaseAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY
@@ -127,14 +108,88 @@ export const createClientSync = () => {
     } as any
   }
 
-  // For API routes, we can use a simpler approach without cookies for basic operations
+  console.log("🔧 Creating sync server client for API routes")
+
+  // For API routes, we need to handle cookies synchronously
+  // This is a limitation but we'll work around it
   return createServerClient(supabaseUrl, supabaseAnonKey, {
     cookies: {
-      get() {
-        return undefined
+      getAll() {
+        // In API routes, we can't access cookies synchronously
+        // We'll need to pass them explicitly or use a different approach
+        console.log("🍪 Sync client: Cannot access cookies synchronously")
+        return []
       },
-      set() {},
-      remove() {},
+      setAll() {
+        console.log("🍪 Sync client: Cannot set cookies synchronously")
+      },
+    },
+  })
+}
+
+// New function specifically for API routes that can handle the request
+export const createClientForRequest = (request: Request) => {
+  const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL
+  const supabaseAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY
+
+  if (!supabaseUrl || !supabaseAnonKey) {
+    console.error("❌ Missing Supabase environment variables")
+    return {
+      auth: {
+        getSession: () => Promise.resolve({ data: { session: null }, error: { message: "Supabase not configured" } }),
+        getUser: () => Promise.resolve({ data: { user: null }, error: { message: "Supabase not configured" } }),
+      },
+      from: () => ({
+        select: () => ({
+          eq: () => ({
+            single: () => Promise.resolve({ data: null, error: { message: "Supabase not configured" } }),
+            order: () => ({
+              limit: () => Promise.resolve({ data: [], error: { message: "Supabase not configured" } }),
+            }),
+          }),
+        }),
+        insert: () => ({
+          select: () => ({
+            single: () => Promise.resolve({ data: null, error: { message: "Supabase not configured" } }),
+          }),
+        }),
+      }),
+    } as any
+  }
+
+  console.log("🔧 Creating server client for API request")
+
+  // Parse cookies from the request
+  const cookieHeader = request.headers.get("cookie") || ""
+  const cookies = new Map<string, string>()
+
+  if (cookieHeader) {
+    cookieHeader.split(";").forEach((cookie) => {
+      const [name, ...rest] = cookie.trim().split("=")
+      if (name && rest.length > 0) {
+        cookies.set(name, rest.join("="))
+      }
+    })
+  }
+
+  console.log(
+    "🍪 Parsed cookies:",
+    Array.from(cookies.keys()).map((name) => `${name}=${cookies.get(name) ? "present" : "empty"}`),
+  )
+
+  return createServerClient(supabaseUrl, supabaseAnonKey, {
+    cookies: {
+      getAll() {
+        return Array.from(cookies.entries()).map(([name, value]) => ({
+          name,
+          value,
+        }))
+      },
+      setAll(cookiesToSet) {
+        // In API routes, we can't set cookies directly
+        // The response would need to handle this
+        console.log("🍪 API route: Cannot set cookies directly, would need response object")
+      },
     },
   })
 }

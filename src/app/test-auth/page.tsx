@@ -62,7 +62,7 @@ export default function TestAuth() {
 
     if (error) {
       console.error("Magic link error:", error)
-      alert("Error: " + error.message)
+      alert("Error: " + error.message + "Update the email in the code to your own address")
     } else {
       alert("Magic link sent! Check your email.")
     }
