@@ -11,11 +11,16 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import { UserAvatar } from "@/components/auth/user-avatar"
 import { useAuth } from "@/components/auth/auth-provider"
 import { useInitialQuery } from "@/context/InitialQueryContext"
+import { ChatHistoryModal } from "@/components/chat-history-modal"
 import { v4 as uuidv4 } from "uuid"
+import { LoginModal } from "@/components/auth/login-modal"
+
 
 export default function Sidebar() {
   const [open, setOpen] = useState(false)
+  const [loginModalOpen, setLoginModalOpen] = useState(false)
   const [isContentOpaque, setIsContentOpaque] = useState(false)
+  const [historyModalOpen, setHistoryModalOpen] = useState(false)
   const { user } = useAuth()
   const { setInitialQuery } = useInitialQuery()
   const router = useRouter()
@@ -23,9 +28,22 @@ export default function Sidebar() {
   const handleClose = () => setOpen(false)
 
   const handleNewChat = () => {
+    router.push("/search")
+    handleClose()
+    return
+  }
+
+  const handleHistoryClick = () => {
+    if (!user) {
+      // If user is not logged in, redirect to search page
       router.push("/search")
       handleClose()
       return
+    }
+
+    // Open history modal for logged-in users
+    setHistoryModalOpen(true)
+    handleClose()
   }
 
   useEffect(() => {
@@ -37,6 +55,13 @@ export default function Sidebar() {
     }
   }, [open])
 
+  // Close login modal when user is authenticated
+    useEffect(() => {
+      if (user && loginModalOpen) {
+        setLoginModalOpen(false)
+      }
+    }, [user, loginModalOpen])
+  
   return (
     <>
       {/* Fixed narrow sidebar with icons - overlaps navbar PanelLeft */}
@@ -86,11 +111,9 @@ export default function Sidebar() {
                     </Button>
                     <Button
                       variant="ghost"
-                      onClick={() => {
-                        console.log("History clicked")
-                        handleClose()
-                      }}
-                      className="w-full justify-start gap-3 h-10 px-3 rounded-lg hover:bg-muted"
+                      onClick={handleHistoryClick}
+                      disabled={!user}
+                      className="w-full justify-start gap-3 h-10 px-3 rounded-lg hover:bg-muted disabled:opacity-50 disabled:cursor-not-allowed"
                     >
                       <History className="h-4 w-4" />
                       <span className="text-sm">History</span>
@@ -98,47 +121,24 @@ export default function Sidebar() {
                   </div>
                 </div>
 
-                {/* Chat History Section - Only this part is scrollable */}
-                <div className="flex-1 px-4 mt-8 overflow-y-auto">
-                  <div className="text-xs font-medium text-muted-foreground mb-3 px-3">Recent Chats</div>
-                  <div className="space-y-1">
-                    <Button
-                      variant="ghost"
-                      className="w-full justify-start h-8 px-3 rounded-lg hover:bg-muted text-sm text-muted-foreground"
-                    >
-                      <span className="truncate">Previous conversation...</span>
-                    </Button>
-                    <Button
-                      variant="ghost"
-                      className="w-full justify-start h-8 px-3 rounded-lg hover:bg-muted text-sm text-muted-foreground"
-                    >
-                      <span className="truncate">Another chat...</span>
-                    </Button>
-                    <Button
-                      variant="ghost"
-                      className="w-full justify-start h-8 px-3 rounded-lg hover:bg-muted text-sm text-muted-foreground"
-                    >
-                      <span className="truncate">Yet another conversation...</span>
-                    </Button>
-                    <Button
-                      variant="ghost"
-                      className="w-full justify-start h-8 px-3 rounded-lg hover:bg-muted text-sm text-muted-foreground"
-                    >
-                      <span className="truncate">More chat history...</span>
-                    </Button>
-                    <Button
-                      variant="ghost"
-                      className="w-full justify-start h-8 px-3 rounded-lg hover:bg-muted text-sm text-muted-foreground"
-                    >
-                      <span className="truncate">Even more conversations...</span>
-                    </Button>
-                    <Button
-                      variant="ghost"
-                      className="w-full justify-start h-8 px-3 rounded-lg hover:bg-muted text-sm text-muted-foreground"
-                    >
-                      <span className="truncate">Last conversation example...</span>
-                    </Button>
-                  </div>
+                {/* Empty space or welcome message */}
+                <div className="flex-1 px-4 mt-12 md:mt-24 overflow-y-auto">
+                  {user ? (
+                    <div className="text-center py-8">
+                      <p className="text-md text-muted-foreground mb-2">✨QeryAI Control Center</p>
+                      <p className="text-sm text-muted-foreground mb-2">Access all your chats and setting from here</p>
+
+                    </div>
+                  ) : (
+                    <div className="text-center py-8">
+                      <p className="text-md text-muted-foreground mb-2">✨QeryAI Control Center</p>
+                      <p className="text-sm text-muted-foreground">
+                        Login to create and view your chats
+                      </p>
+                      <Button variant="outline" className="rounded-lg px-4 m-4" onClick={() => setLoginModalOpen(true)}>Login</Button>
+
+                    </div>
+                  )}
                 </div>
 
                 {/* Footer - Fixed at bottom, Mode Toggle and MoreVertical only on mobile */}
@@ -223,8 +223,9 @@ export default function Sidebar() {
           <Button
             variant="ghost"
             size="icon"
-            onClick={() => console.log("History clicked")}
-            className="w-10 h-10 rounded-lg hover:bg-muted"
+            onClick={handleHistoryClick}
+            disabled={!user}
+            className="w-10 h-10 rounded-lg hover:bg-muted disabled:opacity-50 disabled:cursor-not-allowed"
             title="History"
           >
             <History className="h-4 w-4" />
@@ -240,6 +241,12 @@ export default function Sidebar() {
           )}
         </div>
       </div>
+
+      {/* Chat History Modal */}
+      <ChatHistoryModal open={historyModalOpen} onOpenChange={setHistoryModalOpen} />
+      {/* Login Modal - only show if user is not logged in */}
+      <LoginModal open={loginModalOpen} onOpenChange={setLoginModalOpen} />
+      
     </>
   )
 }
