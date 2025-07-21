@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from "react"
 import { useRouter } from "next/navigation"
 import { useInitialQuery } from "@/context/InitialQueryContext"
 import { useAuth } from "@/components/auth/auth-provider"
+import { UserAvatar } from "@/components/auth/user-avatar"
 import { useChat } from "@ai-sdk/react"
 import TextareaAutosize from "react-textarea-autosize"
 import {
@@ -441,8 +442,9 @@ export default function Chat() {
           <div ref={chatBottomRef} />
         </div>
 
-        {/* Input and MoreVertical icon container */}
+        {/* Avatar, Input and MoreVertical Ellipsis container */}
         <div className="w-full fixed bottom-0 left-0 right-0 flex justify-center z-50 bg-background">
+
           {/* Fixed input form - Higher z-index than footer */}
           <form
             onSubmit={onSubmit}
@@ -551,6 +553,13 @@ export default function Chat() {
               </div>
             </div>
           </form>
+          
+          {/* Avatar component at the left side */}
+          <div className="fixed bottom-0 left-0 flex justify-end z-50 my-2 mx-4 hidden md:flex">
+            <UserAvatar />
+          </div>
+          
+          {/* MoreVertical Ellipsis at the right side */}
           <div className="fixed bottom-0 right-0 flex justify-end z-50 my-2 mx-4 hidden md:flex">
             <DropdownMenu open={isEllipsisOpen} onOpenChange={setIsEllipsisOpen}>
               <DropdownMenuTrigger asChild>
