@@ -100,29 +100,31 @@ export default function Sidebar() {
 
                 {/* Navigation items - Fixed, not scrollable */}
                 <div className="flex-shrink-0 px-4">
-                  <div className="space-y-1">
-                    <Button
-                      variant="ghost"
-                      onClick={handleNewChat}
-                      className="w-full justify-start gap-3 h-10 px-3 rounded-lg hover:bg-muted"
-                    >
-                      <PlusIcon className="h-4 w-4" />
-                      <span className="text-sm">New chat</span>
-                    </Button>
-                    <Button
-                      variant="ghost"
-                      onClick={handleHistoryClick}
-                      disabled={!user}
-                      className="w-full justify-start gap-3 h-10 px-3 rounded-lg hover:bg-muted disabled:opacity-50 disabled:cursor-not-allowed"
-                    >
-                      <History className="h-4 w-4" />
-                      <span className="text-sm">History</span>
-                    </Button>
-                  </div>
+                  {user && (
+                    <div className="space-y-1">
+                      <Button
+                        variant="ghost"
+                        onClick={handleNewChat}
+                        className="w-full justify-start gap-3 h-10 px-3 rounded-lg hover:bg-muted"
+                      >
+                        <PlusIcon className="h-4 w-4" />
+                        <span className="text-sm">New chat</span>
+                      </Button>
+                      <Button
+                        variant="ghost"
+                        onClick={handleHistoryClick}
+                        disabled={!user}
+                        className="w-full justify-start gap-3 h-10 px-3 rounded-lg hover:bg-muted disabled:opacity-50 disabled:cursor-not-allowed"
+                      >
+                        <History className="h-4 w-4" />
+                        <span className="text-sm">History</span>
+                      </Button>
+                    </div>
+                  )}
                 </div>
 
                 {/* Empty space or welcome message */}
-                <div className="flex-1 px-4 mt-12 md:mt-24 overflow-y-auto">
+                <div className="flex-1 px-4 overflow-y-auto flex items-center justify-center">
                   {user ? (
                     <div className="text-center py-8">
                       <p className="text-md text-muted-foreground mb-2">✨QeryAI Control Center</p>
@@ -211,25 +213,31 @@ export default function Sidebar() {
 
         {/* Navigation icons - hidden on mobile, visible on md+ */}
         <div className="hidden md:flex flex-col gap-1 px-3">
-          <Button
-            variant="ghost"
-            size="icon"
-            onClick={handleNewChat}
-            className="w-10 h-10 rounded-lg hover:bg-muted"
-            title="New chat"
-          >
-            <PlusIcon className="h-4 w-4" />
-          </Button>
-          <Button
-            variant="ghost"
-            size="icon"
-            onClick={handleHistoryClick}
-            disabled={!user}
-            className="w-10 h-10 rounded-lg hover:bg-muted disabled:opacity-50 disabled:cursor-not-allowed"
-            title="History"
-          >
-            <History className="h-4 w-4" />
-          </Button>
+          {user && (
+          <>
+            <Button
+              variant="ghost"
+              size="icon"
+              onClick={handleNewChat}
+              className="w-10 h-10 rounded-lg hover:bg-muted"
+              title="New chat"
+            >
+              <PlusIcon className="h-4 w-4" />
+            </Button>
+            <Button
+              variant="ghost"
+              size="icon"
+              onClick={handleHistoryClick}
+              disabled={!user}
+              className="w-10 h-10 rounded-lg hover:bg-muted disabled:opacity-50 disabled:cursor-not-allowed"
+              title="History"
+            >
+              <History className="h-4 w-4" />
+            </Button>
+          </>
+          )  
+          }
+          
         </div>
 
         {/* User avatar at bottom - only show if user is logged in and on md+ screens */}
