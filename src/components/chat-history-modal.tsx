@@ -1,5 +1,4 @@
 "use client"
-
 import type React from "react"
 import { useState, useEffect, useMemo } from "react"
 import { useRouter } from "next/navigation"
@@ -7,7 +6,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/u
 import { Input } from "@/components/ui/input"
 import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
-import { Search, MessageSquare, Calendar, Star, Trash2, MoreVertical, ExternalLink } from "lucide-react"
+import { Search, MessagesSquare, Calendar, Star, Trash2, MoreVertical, ExternalLink } from "lucide-react"
 import { useAuth } from "@/components/auth/auth-provider"
 import { createClient } from "@/lib/supabase/client"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
@@ -224,10 +223,10 @@ export function ChatHistoryModal({ open, onOpenChange }: ChatHistoryModalProps) 
 
   return (
     <Dialog open={open} onOpenChange={handleClose}>
-      <DialogContent className="max-w-3xl max-h-[85vh] flex flex-col sm:rounded-xl">
+      <DialogContent className="max-w-3xl max-h-[85vh] flex flex-col sm:rounded-2xl">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
-            <MessageSquare className="h-5 w-5" />
+            <MessagesSquare className="h-5 w-5" />
             Chat History
           </DialogTitle>
         </DialogHeader>
@@ -239,7 +238,7 @@ export function ChatHistoryModal({ open, onOpenChange }: ChatHistoryModalProps) 
             placeholder="Search chats..."
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            className="pl-10"
+            className="pl-10 rounded-lg"
           />
         </div>
 
@@ -268,7 +267,7 @@ export function ChatHistoryModal({ open, onOpenChange }: ChatHistoryModalProps) 
             </div>
           ) : Object.keys(groupedChats).length === 0 ? (
             <div className="flex flex-col items-center justify-center py-12 text-center">
-              <MessageSquare className="h-16 w-16 text-muted-foreground mb-4" />
+              <MessagesSquare className="h-16 w-16 text-muted-foreground mb-4" />
               <h3 className="font-medium mb-2 text-lg">{searchQuery ? "No chats found" : "No chat history yet"}</h3>
               <p className="text-sm text-muted-foreground max-w-md">
                 {searchQuery
@@ -297,7 +296,7 @@ export function ChatHistoryModal({ open, onOpenChange }: ChatHistoryModalProps) 
                       >
                         <div className="flex items-center space-x-3 flex-1 min-w-0">
                           <div className="flex-shrink-0">
-                            <MessageSquare className="h-5 w-5 text-muted-foreground" />
+                            <MessagesSquare className="h-5 w-5 text-muted-foreground" />
                           </div>
                           <div className="flex-1 min-w-0">
                             <div className="flex items-center gap-2">
