@@ -1,56 +1,17 @@
 "use client"
-
-import type React from "react"
 import { useEffect, useRef, useState } from "react"
 import { useRouter } from "next/navigation"
 import { useInitialQuery } from "@/context/InitialQueryContext"
 import { useAuth } from "@/components/auth/auth-provider"
 import { UserAvatar } from "@/components/auth/user-avatar"
 import { useChat } from "@ai-sdk/react"
-import TextareaAutosize from "react-textarea-autosize"
-import {
-  SendHorizonal,
-  Globe,
-  Paperclip,
-  ChevronsUpDown,
-  MoreVertical,
-  Mail,
-  Github,
-  Info,
-  HelpCircle,
-  FileText,
-} from "lucide-react"
+import { MoreVertical, Mail, Github, Info, HelpCircle, FileText } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
-import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
 import { LoginModal } from "@/components/auth/login-modal"
+import { SearchInput } from "@/components/search-input"
 import { useParams } from "next/navigation"
-
-const models = [
-  // xAI Models
-  { label: "Grok 3", value: "grok-3", provider: "xAI" },
-  { label: "Grok 2", value: "grok-2", provider: "xAI" },
-
-  // OpenAI Models
-  { label: "GPT-4o", value: "gpt-4o", provider: "OpenAI" },
-  { label: "GPT-4o Mini", value: "gpt-4o-mini", provider: "OpenAI" },
-  { label: "GPT-4 Turbo", value: "gpt-4-turbo", provider: "OpenAI" },
-  { label: "GPT-3.5 Turbo", value: "gpt-3.5-turbo", provider: "OpenAI" },
-
-  // Anthropic Models
-  { label: "Claude 3.5 Sonnet", value: "claude-3-5-sonnet-20241022", provider: "Anthropic" },
-  { label: "Claude 3.5 Haiku", value: "claude-3-5-haiku-20241022", provider: "Anthropic" },
-  { label: "Claude 3 Opus", value: "claude-3-opus-20240229", provider: "Anthropic" },
-
-  // Mistral Models
-  { label: "Mistral Large", value: "mistral-large-latest", provider: "Mistral" },
-  { label: "Mistral Small", value: "mistral-small-latest", provider: "Mistral" },
-
-  // DeepSeek Models
-  { label: "DeepSeek Chat", value: "deepseek-chat", provider: "DeepSeek" },
-  { label: "DeepSeek Coder", value: "deepseek-coder", provider: "DeepSeek" },
-]
 
 // Simple markdown renderer for basic formatting
 const renderMarkdown = (text: string) => {
@@ -77,11 +38,7 @@ export default function Chat() {
   const { user, loading } = useAuth()
   const router = useRouter()
   const { initialQuery, setInitialQuery } = useInitialQuery()
-  const [isTextareaFocused, setIsTextareaFocused] = useState(false)
-  const [isGlobeEnabled, setIsGlobeEnabled] = useState(false)
-  const [selectedModel, setSelectedModel] = useState(models[2].value) // Default to GPT-4o
   const [loginModalOpen, setLoginModalOpen] = useState(false)
-  const fileInputRef = useRef<HTMLInputElement>(null)
   const chatBottomRef = useRef<HTMLDivElement>(null)
   const [isEllipsisOpen, setIsEllipsisOpen] = useState(false)
   const [chatData, setChatData] = useState<{ id: string; title: string } | null>(null)
@@ -98,8 +55,6 @@ export default function Chat() {
   const { messages, input, handleInputChange, handleSubmit, isLoading, append, error, setMessages } = useChat({
     api: "/api/chat",
     body: {
-      webSearch: isGlobeEnabled,
-      model: selectedModel,
       chatId: params.id, // Pass the chat ID to the API
     },
     onFinish: (message) => {
@@ -222,59 +177,6 @@ export default function Chat() {
     }
   }, [user, loginModalOpen])
 
-  const handleFileUpload = () => {
-    if (!user) {
-      setLoginModalOpen(true)
-      return
-    }
-    fileInputRef.current?.click()
-  }
-
-  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const files = e.target.files
-    if (files) {
-      console.log("📁 Files selected:", files)
-    }
-  }
-
-  const onSubmit = (e: React.FormEvent) => {
-    e.preventDefault()
-    console.log("📝 Form submitted with input:", input)
-
-    if (!user) {
-      console.log("❌ User not authenticated, showing login modal")
-      setLoginModalOpen(true)
-      return
-    }
-
-    if (!input.trim() || isLoading) {
-      console.log("⚠️ Form submission blocked - empty input or loading")
-      return
-    }
-
-    console.log("📤 Submitting form with data:", { webSearch: isGlobeEnabled, model: selectedModel })
-
-    handleSubmit(e, {
-      data: {
-        webSearch: isGlobeEnabled,
-        model: selectedModel,
-        ...(typeof params.id === "string" && { chatId: params.id }),
-      },
-    })
-  }
-
-  // Group models by provider for better organization
-  const groupedModels = models.reduce(
-    (acc, model) => {
-      if (!acc[model.provider]) {
-        acc[model.provider] = []
-      }
-      acc[model.provider].push(model)
-      return acc
-    },
-    {} as Record<string, typeof models>,
-  )
-
   // Show loading state while checking authentication
   if (loading) {
     return (
@@ -299,7 +201,7 @@ export default function Chat() {
                 <div className="text-6xl mb-4">🔒</div>
                 <h1 className="text-2xl font-bold">Authentication Required</h1>
                 <p className="text-muted-foreground max-w-md">
-                  You need to be logged in to access this chat. Please log in to continue your conversation.
+                  You need to be logged in to access this chat.
                 </p>
                 <div className="space-y-2">
                   <Button onClick={() => setLoginModalOpen(true)} className="w-full">
@@ -442,123 +344,24 @@ export default function Chat() {
           <div ref={chatBottomRef} />
         </div>
 
-        {/* Avatar, Input and MoreVertical Ellipsis container */}
+        {/* Fixed input form container */}
         <div className="w-full fixed bottom-0 left-0 right-0 flex justify-center z-50 bg-background">
+          <div className="w-full max-w-2xl m-4">
+            <SearchInput
+              mode="chat"
+              input={input}
+              handleInputChange={handleInputChange}
+              handleSubmit={handleSubmit}
+              isLoading={isLoading}
+              placeholder="Ask a follow-up question..."
+            />
+          </div>
 
-          {/* Fixed input form - Higher z-index than footer */}
-          <form
-            onSubmit={onSubmit}
-            className="w-full fixed bottom-0 left-0 right-0 flex justify-center bg-background z-50"
-            style={{ paddingBottom: "env(safe-area-inset-bottom)" }}
-          >
-            <div
-              className={`w-full max-w-2xl flex flex-col rounded-3xl bg-secondary/40 dark:bg-secondary/30 p-2 gap-1 border transition-all duration-200 m-4 ${
-                isTextareaFocused ? "border-[hsl(var(--border-focus))]" : "border-neutral-200 dark:border-neutral-800"
-              }`}
-            >
-              <TextareaAutosize
-                placeholder="Ask a follow-up question..."
-                className="w-full p-2 rounded resize-none bg-transparent text-base text-foreground placeholder:text-muted-foreground border-none focus:outline-none relative"
-                style={{ width: "100%" }}
-                value={input}
-                onChange={handleInputChange}
-                minRows={1}
-                maxRows={10}
-                onFocus={() => setIsTextareaFocused(true)}
-                onBlur={() => setIsTextareaFocused(false)}
-                disabled={isLoading}
-              />
-
-              {/* Control Bar */}
-              <div className="flex flex-row items-center gap-1 justify-between flex-wrap pt-2">
-                <div className="flex items-center gap-1 px-2">
-                  <DropdownMenu>
-                    <DropdownMenuTrigger asChild>
-                      <Button
-                        variant="ghost"
-                        className="text-sm font-normal border-none flex items-center rounded-xl pl-2 pr-1 h-8"
-                      >
-                        {models.find((m) => m.value === selectedModel)?.label}
-                        <ChevronsUpDown className="ml-1 h-4 w-4" />
-                      </Button>
-                    </DropdownMenuTrigger>
-                    <DropdownMenuContent className="min-w-[200px] max-h-[300px] overflow-y-auto">
-                      {Object.entries(groupedModels).map(([provider, providerModels]) => (
-                        <div key={provider}>
-                          <div className="px-2 py-1.5 text-sm font-semibold text-muted-foreground">{provider}</div>
-                          {providerModels.map((model) => (
-                            <DropdownMenuItem
-                              key={model.value}
-                              onClick={() => setSelectedModel(model.value)}
-                              className="pl-4"
-                            >
-                              {model.label}
-                            </DropdownMenuItem>
-                          ))}
-                        </div>
-                      ))}
-                    </DropdownMenuContent>
-                  </DropdownMenu>
-
-                  <TooltipProvider>
-                    <Tooltip>
-                      <TooltipTrigger asChild>
-                        <Button
-                          variant="ghost"
-                          size="icon"
-                          type="button"
-                          onClick={() => setIsGlobeEnabled(!isGlobeEnabled)}
-                          className={`rounded-xl h-8 w-8 transition-colors
-                            ${
-                              isGlobeEnabled
-                                ? "bg-blue-100 dark:bg-blue-900/30 text-blue-500 dark:text-blue-400"
-                                : "text-muted-foreground hover:text-blue-500 dark:hover:text-blue-400"
-                            }
-                          `}
-                        >
-                          <Globe className="h-4 w-4" />
-                        </Button>
-                      </TooltipTrigger>
-                      <TooltipContent
-                        side="bottom"
-                        className="px-3 py-2 text-xs bg-zinc-800/80 dark:bg-zinc-700/80 text-zinc-200 rounded-lg shadow-lg border-none"
-                      >
-                        {isGlobeEnabled ? "Disable Web Search" : "Enable Web Search"}
-                      </TooltipContent>
-                    </Tooltip>
-                  </TooltipProvider>
-                </div>
-
-                <div className="flex items-center gap-1">
-                  <input type="file" ref={fileInputRef} onChange={handleFileChange} className="hidden" multiple />
-                  <Button
-                    variant="ghost"
-                    size="icon"
-                    type="button"
-                    onClick={handleFileUpload}
-                    className="rounded-xl h-8 w-8"
-                  >
-                    <Paperclip className="h-4 w-4" />
-                  </Button>
-                  <Button
-                    variant="secondary"
-                    size="icon"
-                    type="submit"
-                    disabled={isLoading || !input.trim()}
-                    className="rounded-2xl bg-zinc-300 hover:bg-zinc-200 dark:bg-zinc-600 dark:hover:bg-zinc-500"
-                  >
-                    <SendHorizonal className="h-5 w-5" />
-                  </Button>
-                </div>
-              </div>
-            </div>
-          </form>
-          
           {/* Avatar component at the left side */}
           <div className="fixed bottom-0 left-0 flex justify-end z-50 my-2 mx-4 hidden md:flex">
             <UserAvatar />
           </div>
-          
+
           {/* MoreVertical Ellipsis at the right side */}
           <div className="fixed bottom-0 right-0 flex justify-end z-50 my-2 mx-4 hidden md:flex">
             <DropdownMenu open={isEllipsisOpen} onOpenChange={setIsEllipsisOpen}>
