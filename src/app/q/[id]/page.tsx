@@ -75,7 +75,7 @@ export default function Chat() {
   console.log("🆔 Chat ID:", params.id)
   console.log("⚙️ Current settings:", { model: selectedModel, webSearch: webSearchEnabled })
 
-  const { messages, input, handleInputChange, handleSubmit, isLoading, append, error, setMessages } = useChat({
+  const { messages, input, handleInputChange, handleSubmit, isLoading, append, error, setMessages, reload } = useChat({
     api: "/api/chat",
     body: {
       chatId: params.id,
@@ -161,14 +161,22 @@ export default function Chat() {
           })
           setTurnSettings(newTurnSettings)
 
-          // Set chat settings based on the most recent message's model and web search settings
+          // Only set chat settings from database if user hasn't made any manual changes
+          // Check if current settings are still defaults
+          const isDefaultSettings = selectedModel === "gpt-4o" && webSearchEnabled === false
           const lastMessage = data.messages[data.messages.length - 1]
-          if (lastMessage && lastMessage.model_name) {
-            console.log("🔄 Setting chat settings from last message:", {
+
+          if (isDefaultSettings && lastMessage && lastMessage.model_name) {
+            console.log("🔄 Setting chat settings from last message (no user changes detected):", {
               model: lastMessage.model_name,
               webSearch: lastMessage.web_search_used || false,
             })
             setSettings(lastMessage.model_name, lastMessage.web_search_used || false)
+          } else {
+            console.log("👤 Keeping user's current settings:", {
+              model: selectedModel,
+              webSearch: webSearchEnabled,
+            })
           }
         }
       } catch (error) {
@@ -179,7 +187,7 @@ export default function Chat() {
     }
 
     loadChatData()
-  }, [user, params.id, setMessages, setSettings])
+  }, [user, params.id, setMessages]) // Remove setSettings from dependencies to prevent loops
 
   // Send initial query when component mounts (only if no existing messages and user is authenticated)
   useEffect(() => {
@@ -217,10 +225,19 @@ export default function Chat() {
       setInitialQuery("")
 
       // The append function from useChat automatically handles the API call
-      append({
-        role: "user",
-        content: messageContent,
-      })
+      append(
+        {
+          role: "user",
+          content: messageContent,
+        },
+        {
+          body: {
+            chatId: params.id,
+            webSearch: webSearchEnabled,
+            model: selectedModel,
+          },
+        },
+      )
     }
   }, [
     initialQuery,
@@ -262,15 +279,26 @@ export default function Chat() {
     setCurrentStreamingSettings(settings)
     setTurnSettings((prev) => new Map(prev).set(currentTurnNumber, settings))
 
+    console.log("📤 Submitting with current settings:", settings)
+
+    // Create the body with current settings
+    const requestBody = {
+      chatId: params.id,
+      webSearch: webSearchEnabled,
+      model: selectedModel,
+    }
+
+    // Call handleSubmit with the body merged into options
     const updatedOptions = {
       ...options,
-      data: {
-        ...options?.data,
-        webSearch: webSearchEnabled,
-        model: selectedModel,
-        chatId: params.id,
+      body: {
+        ...requestBody,
+        ...(options?.body || {}),
       },
     }
+
+    console.log("📤 Final request body:", updatedOptions.body)
+
     handleSubmit(e, updatedOptions)
   }
 

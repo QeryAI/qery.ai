@@ -27,9 +27,25 @@ export async function GET(request: Request, { params }: { params: Promise<{ chat
       .eq("user_id", user.id)
       .single()
 
-    if (chatError || !chat) {
-      console.error("❌ Chat not found or access denied:", chatError)
+    if (chatError) {
+      if (chatError.code === "PGRST116") {
+        // Chat doesn't exist yet - this is normal for new chats
+        console.log("📝 Chat doesn't exist yet, returning empty state")
+        return Response.json({
+          chat: { id: chatId, title: "New Chat" },
+          messages: [],
+        })
+      }
+      console.error("❌ Chat error:", chatError)
       return Response.json({ error: "Chat not found" }, { status: 404 })
+    }
+
+    if (!chat) {
+      console.log("📝 Chat not found, returning empty state")
+      return Response.json({
+        chat: { id: chatId, title: "New Chat" },
+        messages: [],
+      })
     }
 
     // Get messages for the chat

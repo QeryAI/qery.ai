@@ -197,16 +197,34 @@ export function SearchInput({
   // Get current model info
   const currentModel = models.find((m) => m.value === selectedModel)
 
-  // Handle settings change
+  // Handle settings change with better logging
   const handleModelChange = (newModel: string) => {
-    console.log("🔄 Model changed to:", newModel)
+    console.log("🔄 Model changed from", selectedModel, "to:", newModel)
     setSettings(newModel, webSearchEnabled)
+
+    // Force a small delay to ensure state is updated
+    setTimeout(() => {
+      console.log("✅ Model change confirmed:", {
+        old: selectedModel,
+        new: newModel,
+        current: selectedModel === newModel ? "✅ Updated" : "❌ Not updated",
+      })
+    }, 100)
   }
 
   const handleWebSearchToggle = () => {
     const newWebSearch = !webSearchEnabled
-    console.log("🔄 Web search toggled to:", newWebSearch)
+    console.log("🔄 Web search toggled from", webSearchEnabled, "to:", newWebSearch)
     setSettings(selectedModel, newWebSearch)
+
+    // Force a small delay to ensure state is updated
+    setTimeout(() => {
+      console.log("✅ Web search toggle confirmed:", {
+        old: !newWebSearch,
+        new: newWebSearch,
+        current: webSearchEnabled === newWebSearch ? "✅ Updated" : "❌ Not updated",
+      })
+    }, 100)
   }
 
   const handleFileUpload = () => {

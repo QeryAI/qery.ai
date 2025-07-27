@@ -381,31 +381,69 @@ export async function POST(req: Request) {
     const supabase = createClientForRequest(req)
 
     // Add more detailed authentication logging
-    console.log("🔍 Request headers for auth:", {
-      cookie: req.headers.get("cookie") ? "present" : "missing",
-      authorization: req.headers.get("authorization") ? "present" : "missing",
+    const cookies = req.headers.get("cookie")
+    console.log("🔍 Request authentication details:", {
+      hasCookies: !!cookies,
+      cookieCount: cookies ? cookies.split(";").length : 0,
       userAgent: req.headers.get("user-agent")?.substring(0, 50) + "...",
+      origin: req.headers.get("origin"),
+      referer: req.headers.get("referer"),
     })
 
-    const {
-      data: { user },
-      error: authError,
-    } = await supabase.auth.getUser()
+    let authAttempts = 0
+    let user = null
+    let authError = null
 
-    if (authError) {
-      console.error("❌ Authentication error:", authError)
-      return new Response(JSON.stringify({ error: "Authentication failed", details: authError.message }), {
-        status: 401,
-        headers: { "Content-Type": "application/json" },
-      })
+    // Try authentication with retry logic
+    while (authAttempts < 3 && !user) {
+      authAttempts++
+      console.log(`🔐 Authentication attempt ${authAttempts}/3`)
+
+      const authResult = await supabase.auth.getUser()
+      user = authResult.data?.user
+      authError = authResult.error
+
+      if (authError) {
+        console.error(`❌ Authentication error (attempt ${authAttempts}):`, authError)
+        if (authAttempts < 3) {
+          // Wait a bit before retrying
+          await new Promise((resolve) => setTimeout(resolve, 100))
+        }
+      } else if (user) {
+        console.log(`✅ Authentication successful on attempt ${authAttempts}:`, user.email)
+        break
+      } else {
+        console.log(`⚠️ No user found on attempt ${authAttempts}`)
+      }
+    }
+
+    if (authError && authAttempts >= 3) {
+      console.error("❌ Authentication failed after 3 attempts:", authError)
+      return new Response(
+        JSON.stringify({
+          error: "Authentication failed",
+          details: authError.message,
+          attempts: authAttempts,
+        }),
+        {
+          status: 401,
+          headers: { "Content-Type": "application/json" },
+        },
+      )
     }
 
     if (!user) {
-      console.error("❌ No user found")
-      return new Response(JSON.stringify({ error: "Authentication required" }), {
-        status: 401,
-        headers: { "Content-Type": "application/json" },
-      })
+      console.error("❌ No user found after authentication attempts")
+      return new Response(
+        JSON.stringify({
+          error: "Authentication required",
+          attempts: authAttempts,
+        }),
+        {
+          status: 401,
+          headers: { "Content-Type": "application/json" },
+        },
+      )
     }
 
     console.log("✅ User authenticated:", user.email)
@@ -420,6 +458,7 @@ export async function POST(req: Request) {
     }
 
     console.log("👤 User message:", userMessage.substring(0, 100) + "...")
+    console.log("⚙️ Using settings:", { model, webSearch })
 
     // Calculate turn number - simple approach
     const turnNumber = Math.ceil(messages.length / 2)
