@@ -355,14 +355,14 @@ export function SearchInput({
                 </DropdownMenuTrigger>
                 <DropdownMenuContent className="min-w-[250px] max-h-[400px] overflow-y-auto">
                   {/* Search input */}
-                  <div className="p-2 border-b">
+                  <div className="p-2 border-none">
                     <div className="relative">
                       <Search className="absolute left-2 top-1/2 transform -translate-y-1/2 h-4 w-4 text-muted-foreground" />
                       <Input
                         placeholder="Search models..."
                         value={modelSearchQuery}
                         onChange={(e) => setModelSearchQuery(e.target.value)}
-                        className="pl-8 h-8 text-sm"
+                        className="pl-8 h-8 text-sm rounded-lg "
                       />
                     </div>
                   </div>
