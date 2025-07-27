@@ -1,7 +1,10 @@
 "use client"
 import { useEffect, useRef, useState } from "react"
+import type React from "react"
+
 import { useRouter } from "next/navigation"
 import { useInitialQuery } from "@/context/InitialQueryContext"
+import { useChatSettings } from "@/context/ChatSettingsContext"
 import { useAuth } from "@/components/auth/auth-provider"
 import { UserAvatar } from "@/components/auth/user-avatar"
 import { useChat } from "@ai-sdk/react"
@@ -10,8 +13,20 @@ import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
 import { LoginModal } from "@/components/auth/login-modal"
-import { SearchInput } from "@/components/search-input"
+import { SearchInput, getModelInfo } from "@/components/search-input"
+import { getProviderLogo, getModelLogo } from "@/components/model-logos"
 import { useParams } from "next/navigation"
+
+// Add type definition for message with model info
+interface MessageWithModelInfo {
+  id: string
+  role: "user" | "assistant"
+  content: string
+  createdAt?: Date
+  model_name?: string
+  model_provider?: string
+  web_search_used?: boolean
+}
 
 // Simple markdown renderer for basic formatting
 const renderMarkdown = (text: string) => {
@@ -38,6 +53,7 @@ export default function Chat() {
   const { user, loading } = useAuth()
   const router = useRouter()
   const { initialQuery, setInitialQuery } = useInitialQuery()
+  const { selectedModel, webSearchEnabled, setSettings } = useChatSettings()
   const [loginModalOpen, setLoginModalOpen] = useState(false)
   const chatBottomRef = useRef<HTMLDivElement>(null)
   const [isEllipsisOpen, setIsEllipsisOpen] = useState(false)
@@ -45,25 +61,38 @@ export default function Chat() {
   const [loadingChat, setLoadingChat] = useState(true)
   const [initialMessageSent, setInitialMessageSent] = useState(false)
   const [lastUserMessageCount, setLastUserMessageCount] = useState(0)
+  const [currentStreamingSettings, setCurrentStreamingSettings] = useState<{
+    model: string
+    webSearch: boolean
+  } | null>(null)
+  // Track the settings used for each turn to display during streaming
+  const [turnSettings, setTurnSettings] = useState<Map<number, { model: string; webSearch: boolean }>>(new Map())
   const params = useParams()
 
   console.log("🎯 Chat component rendered")
   console.log("📝 Initial query:", initialQuery)
   console.log("👤 User:", user?.email || "Not logged in")
   console.log("🆔 Chat ID:", params.id)
+  console.log("⚙️ Current settings:", { model: selectedModel, webSearch: webSearchEnabled })
 
   const { messages, input, handleInputChange, handleSubmit, isLoading, append, error, setMessages } = useChat({
     api: "/api/chat",
     body: {
-      chatId: params.id, // Pass the chat ID to the API
+      chatId: params.id,
+      webSearch: webSearchEnabled,
+      model: selectedModel,
     },
     onFinish: (message) => {
       console.log("✅ Chat finished with message:", message)
+      // Clear streaming settings when response is complete
+      setCurrentStreamingSettings(null)
       // Scroll to bottom when response is complete
       chatBottomRef.current?.scrollIntoView({ behavior: "smooth" })
     },
     onError: (error) => {
       console.error("❌ Chat error:", error)
+      // Clear streaming settings on error
+      setCurrentStreamingSettings(null)
     },
     onResponse: (response) => {
       console.log("📡 Chat response received:", response.status, response.statusText)
@@ -118,6 +147,29 @@ export default function Chat() {
           setMessages(data.messages)
           setInitialMessageSent(true) // Mark as sent since we have existing messages
           setLastUserMessageCount(data.messages.filter((m: any) => m.role === "user").length)
+
+          // Build turn settings map from existing messages
+          const newTurnSettings = new Map<number, { model: string; webSearch: boolean }>()
+          data.messages.forEach((msg: any) => {
+            if (msg.role === "user" && msg.model_name) {
+              const turnNumber = Math.ceil((data.messages.indexOf(msg) + 1) / 2)
+              newTurnSettings.set(turnNumber, {
+                model: msg.model_name,
+                webSearch: msg.web_search_used || false,
+              })
+            }
+          })
+          setTurnSettings(newTurnSettings)
+
+          // Set chat settings based on the most recent message's model and web search settings
+          const lastMessage = data.messages[data.messages.length - 1]
+          if (lastMessage && lastMessage.model_name) {
+            console.log("🔄 Setting chat settings from last message:", {
+              model: lastMessage.model_name,
+              webSearch: lastMessage.web_search_used || false,
+            })
+            setSettings(lastMessage.model_name, lastMessage.web_search_used || false)
+          }
         }
       } catch (error) {
         console.error("❌ Error loading chat data:", error)
@@ -127,7 +179,7 @@ export default function Chat() {
     }
 
     loadChatData()
-  }, [user, params.id, setMessages])
+  }, [user, params.id, setMessages, setSettings])
 
   // Send initial query when component mounts (only if no existing messages and user is authenticated)
   useEffect(() => {
@@ -148,6 +200,15 @@ export default function Chat() {
       console.log("🚀 Sending initial query:", initialQuery)
       setInitialMessageSent(true) // Prevent duplicate sends
 
+      // Store current settings for streaming display
+      const currentTurnNumber = 1
+      const settings = {
+        model: selectedModel,
+        webSearch: webSearchEnabled,
+      }
+      setCurrentStreamingSettings(settings)
+      setTurnSettings((prev) => new Map(prev).set(currentTurnNumber, settings))
+
       // Use append to add the message and trigger the API call
       const messageContent = initialQuery.trim()
       console.log("📤 Using append to send message:", messageContent)
@@ -161,7 +222,18 @@ export default function Chat() {
         content: messageContent,
       })
     }
-  }, [initialQuery, messages.length, append, user, loadingChat, initialMessageSent, isLoading, setInitialQuery])
+  }, [
+    initialQuery,
+    messages.length,
+    append,
+    user,
+    loadingChat,
+    initialMessageSent,
+    isLoading,
+    setInitialQuery,
+    selectedModel,
+    webSearchEnabled,
+  ])
 
   // Auto-scroll to bottom when new messages arrive
   useEffect(() => {
@@ -176,6 +248,53 @@ export default function Chat() {
       setLoginModalOpen(false)
     }
   }, [user, loginModalOpen])
+
+  // Custom submit handler that includes current settings
+  const handleChatSubmit = (e: React.FormEvent, options?: any) => {
+    // Calculate the turn number for this new message
+    const currentTurnNumber = Math.ceil((messages.length + 1) / 2)
+
+    // Store current settings for streaming display
+    const settings = {
+      model: selectedModel,
+      webSearch: webSearchEnabled,
+    }
+    setCurrentStreamingSettings(settings)
+    setTurnSettings((prev) => new Map(prev).set(currentTurnNumber, settings))
+
+    const updatedOptions = {
+      ...options,
+      data: {
+        ...options?.data,
+        webSearch: webSearchEnabled,
+        model: selectedModel,
+        chatId: params.id,
+      },
+    }
+    handleSubmit(e, updatedOptions)
+  }
+
+  // Helper function to get settings for a specific message
+  const getMessageSettings = (message: any, messageIndex: number) => {
+    // If message has stored model info, use that
+    if (message.model_name) {
+      return {
+        model: message.model_name,
+        webSearch: message.web_search_used || false,
+      }
+    }
+
+    // Calculate turn number from message index
+    const turnNumber = Math.ceil((messageIndex + 1) / 2)
+
+    // If we're currently streaming and this is the current turn, use streaming settings
+    if (isLoading && turnNumber === Math.ceil((messages.length + 1) / 2)) {
+      return currentStreamingSettings || { model: selectedModel, webSearch: webSearchEnabled }
+    }
+
+    // Use stored turn settings
+    return turnSettings.get(turnNumber) || { model: selectedModel, webSearch: webSearchEnabled }
+  }
 
   // Show loading state while checking authentication
   if (loading) {
@@ -201,7 +320,7 @@ export default function Chat() {
                 <div className="text-6xl mb-4">🔒</div>
                 <h1 className="text-2xl font-bold">Authentication Required</h1>
                 <p className="text-muted-foreground max-w-md">
-                  You need to be logged in to access this chat.
+                  You need to be logged in to access this chat. Please log in to continue your conversation.
                 </p>
                 <div className="space-y-2">
                   <Button onClick={() => setLoginModalOpen(true)} className="w-full">
@@ -291,12 +410,15 @@ export default function Chat() {
   const assistantMessageCount = messages.filter((m) => m.role === "assistant").length
   const shouldShowAssistantSkeleton = isLoading && userMessageCount > assistantMessageCount
 
+  // Get current model info for display
+  const currentModelInfo = getModelInfo(selectedModel)
+
   return (
     <>
       <div className="flex flex-col w-full max-w-2xl mx-auto stretch h-[100dvh]">
         {/* Messages */}
         <div className="flex-1 overflow-y-auto pb-36 pt-24 px-4">
-          {messages.map((message) => {
+          {messages.map((message, index) => {
             console.log("🎨 Rendering message:", message)
             return (
               <div key={message.id} className="mb-8">
@@ -309,6 +431,39 @@ export default function Chat() {
                 ) : (
                   <div className="flex justify-start">
                     <div className="max-w-none w-full prose prose-gray dark:prose-invert">
+                      {/* Model info header - use message-specific data or turn settings */}
+                      <div className="flex items-center gap-2 mb-3 text-sm text-muted-foreground">
+                        {(() => {
+                          const messageSettings = getMessageSettings(message, index)
+                          const messageModelInfo = getModelInfo(messageSettings.model)
+
+                          return (
+                            <>
+                              {/* Provider Logo */}
+                              {messageModelInfo?.providerLogo && (
+                                <span className="flex items-center">{getProviderLogo(messageModelInfo.provider)}</span>
+                              )}
+
+                              {/* Model Logo */}
+                              {messageModelInfo?.modelLogo && (
+                                <span className="flex items-center">{getModelLogo(messageSettings.model)}</span>
+                              )}
+
+                              {/* Model Name */}
+                              <span className="font-medium">{messageModelInfo?.label || messageSettings.model}</span>
+
+                              {/* Web Search Tag */}
+                              {messageSettings.webSearch && (
+                                <span className="text-xs bg-blue-100 dark:bg-blue-900/30 text-blue-600 dark:text-blue-400 px-2 py-1 rounded-full">
+                                  Web Search
+                                </span>
+                              )}
+                            </>
+                          )
+                        })()}
+                      </div>
+
+                      {/* Message Content */}
                       <div className="text-foreground leading-relaxed">{renderMarkdown(message.content)}</div>
                     </div>
                   </div>
@@ -321,6 +476,38 @@ export default function Chat() {
           {shouldShowAssistantSkeleton && (
             <div className="flex justify-start mb-8">
               <div className="w-full max-w-none space-y-3">
+                {/* Model info header skeleton - use streaming settings if available, otherwise current selection */}
+                <div className="flex items-center gap-2 mb-3">
+                  {(() => {
+                    const streamingModel = currentStreamingSettings?.model || selectedModel
+                    const streamingWebSearch = currentStreamingSettings?.webSearch ?? webSearchEnabled
+                    const streamingModelInfo = getModelInfo(streamingModel)
+
+                    return (
+                      <>
+                        {streamingModelInfo?.providerLogo && (
+                          <span className="flex items-center">{getProviderLogo(streamingModelInfo.provider)}</span>
+                        )}
+
+                        {streamingModelInfo?.modelLogo && (
+                          <span className="flex items-center">{getModelLogo(streamingModel)}</span>
+                        )}
+
+                        <span className="text-sm font-medium text-muted-foreground">
+                          {streamingModelInfo?.label || streamingModel}
+                        </span>
+
+                        {streamingWebSearch && (
+                          <span className="text-xs bg-blue-100 dark:bg-blue-900/30 text-blue-600 dark:text-blue-400 px-2 py-1 rounded-full">
+                            Web Search
+                          </span>
+                        )}
+                      </>
+                    )
+                  })()}
+                </div>
+
+                {/* Content skeleton */}
                 <Skeleton className="h-4 w-full" />
                 <Skeleton className="h-4 w-[90%]" />
                 <Skeleton className="h-4 w-[75%]" />
@@ -351,7 +538,7 @@ export default function Chat() {
               mode="chat"
               input={input}
               handleInputChange={handleInputChange}
-              handleSubmit={handleSubmit}
+              handleSubmit={handleChatSubmit}
               isLoading={isLoading}
               placeholder="Ask a follow-up question..."
             />
@@ -393,7 +580,7 @@ export default function Chat() {
                     <a href="https://x.com/QeryAIX" target="_blank" rel="noopener noreferrer">
                       <Button variant="ghost" size="icon" className="rounded-lg">
                         <svg className="h-4 w-4" fill="currentColor" viewBox="0 0 24 24" aria-hidden="true">
-                          <path d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z" />
+                          <path d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.80l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z" />
                         </svg>
                       </Button>
                     </a>

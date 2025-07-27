@@ -81,38 +81,51 @@ function getModelProvider(modelId: string) {
   console.log("🤖 Getting provider for model:", modelId)
 
   try {
-    // xAI models
+    // Check environment variables and provide helpful error messages
+    const checkEnvVar = (varName: string, providerName: string) => {
+      if (!process.env[varName]) {
+        console.error(`❌ Missing environment variable: ${varName} for ${providerName}`)
+        throw new Error(`${providerName} API key not configured. Please set ${varName} environment variable.`)
+      }
+    }
+
+    // xAI models (Grok)
     if (modelId.startsWith("grok")) {
+      checkEnvVar("XAI_API_KEY", "xAI")
       return { provider: xai(modelId), providerName: "xAI" }
     }
 
     // OpenAI models
     if (modelId.startsWith("gpt") || modelId.includes("openai")) {
+      checkEnvVar("OPENAI_API_KEY", "OpenAI")
       return { provider: openai(modelId.replace("openai-", "")), providerName: "OpenAI" }
     }
 
-    // Anthropic models
+    // Anthropic models (Claude)
     if (modelId.startsWith("claude")) {
+      checkEnvVar("ANTHROPIC_API_KEY", "Anthropic")
       return { provider: anthropic(modelId), providerName: "Anthropic" }
     }
 
     // Mistral models
     if (modelId.startsWith("mistral")) {
+      checkEnvVar("MISTRAL_API_KEY", "Mistral")
       return { provider: mistral(modelId), providerName: "Mistral" }
     }
 
     // DeepSeek models
     if (modelId.startsWith("deepseek")) {
+      checkEnvVar("DEEPSEEK_API_KEY", "DeepSeek")
       return { provider: deepseek(modelId), providerName: "DeepSeek" }
     }
 
-    // Default to OpenAI
-    console.log("⚠️ Unknown model, defaulting to OpenAI:", modelId)
+    // Default to OpenAI if available
+    console.log("⚠️ Unknown model, attempting to use OpenAI:", modelId)
+    checkEnvVar("OPENAI_API_KEY", "OpenAI")
     return { provider: openai("gpt-4o"), providerName: "OpenAI" }
   } catch (error) {
     console.error("❌ Error getting model provider:", error)
-    // Fallback to OpenAI
-    return { provider: openai("gpt-4o"), providerName: "OpenAI" }
+    throw error
   }
 }
 
@@ -275,6 +288,10 @@ async function saveMessageToDatabase(
       turn_number: params.turnNumber,
       message_order: params.messageOrder,
       created_at: new Date().toISOString(),
+      // Store model and web search info for both user and assistant messages
+      model_provider: params.modelProvider,
+      model_name: params.modelName,
+      web_search_used: params.webSearchUsed || false,
     }
 
     // Add user-specific fields
@@ -284,9 +301,6 @@ async function saveMessageToDatabase(
 
     // Add assistant-specific fields
     if (params.role === "assistant") {
-      messageData.model_provider = params.modelProvider
-      messageData.model_name = params.modelName
-      messageData.web_search_used = params.webSearchUsed || false
       messageData.processing_time_ms = params.processingTimeMs
       messageData.generation_time_ms = params.generationTimeMs
       messageData.token_count = params.tokenCount
@@ -365,6 +379,14 @@ export async function POST(req: Request) {
     // Get authenticated user using the request-aware client
     console.log("🔐 Checking authentication...")
     const supabase = createClientForRequest(req)
+
+    // Add more detailed authentication logging
+    console.log("🔍 Request headers for auth:", {
+      cookie: req.headers.get("cookie") ? "present" : "missing",
+      authorization: req.headers.get("authorization") ? "present" : "missing",
+      userAgent: req.headers.get("user-agent")?.substring(0, 50) + "...",
+    })
+
     const {
       data: { user },
       error: authError,
@@ -428,7 +450,11 @@ Based on these search results, please provide a comprehensive answer to the user
       }
     }
 
-    // Save user message to database
+    // Get the appropriate model provider
+    const { provider: modelProvider, providerName } = getModelProvider(model)
+    console.log("🎯 Using model provider:", providerName, "for model:", model)
+
+    // Save user message to database with model and web search info
     console.log("💾 Saving user message to database...")
     const { messageId: userMessageId, error: userSaveError } = await saveMessageToDatabase(req, {
       chatId,
@@ -437,6 +463,9 @@ Based on these search results, please provide a comprehensive answer to the user
       content: userMessage,
       turnNumber,
       messageOrder: 1,
+      modelProvider: providerName,
+      modelName: model,
+      webSearchUsed: webSearch,
     })
 
     if (userSaveError) {
@@ -448,10 +477,6 @@ Based on these search results, please provide a comprehensive answer to the user
     }
 
     console.log("✅ User message saved with ID:", userMessageId)
-
-    // Get the appropriate model provider
-    const { provider: modelProvider, providerName } = getModelProvider(model)
-    console.log("🎯 Using model provider:", providerName, "for model:", model)
 
     // Prepare messages with system prompt
     const processedMessages = [{ role: "system", content: systemPrompt }, ...messages]
@@ -476,6 +501,17 @@ Based on these search results, please provide a comprehensive answer to the user
           console.log("⏱️ Generation time:", generationTime, "ms")
           console.log("📊 Token count:", finishResult.usage?.totalTokens)
           console.log("📝 Response length:", finishResult.text?.length)
+
+          // Log assistant message completion with settings
+          console.log("🤖 Assistant message completed with settings:", {
+            model: model,
+            modelProvider: providerName,
+            webSearch: webSearch,
+            processingTime: processingTime + "ms",
+            generationTime: generationTime + "ms",
+            tokenCount: finishResult.usage?.totalTokens,
+            responseLength: finishResult.text?.length,
+          })
 
           if (!finishResult.text) {
             console.error("❌ No text in finish result")

@@ -35,7 +35,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ chat
     // Get messages for the chat
     const { data: messages, error: messagesError } = await supabase
       .from("messages")
-      .select("*")
+      .select("*, model_name, model_provider, web_search_used")
       .eq("chat_id", chatId)
       .order("turn_number", { ascending: true })
       .order("message_order", { ascending: true })
@@ -53,6 +53,9 @@ export async function GET(request: Request, { params }: { params: Promise<{ chat
       role: string
       content: string
       created_at: string
+      model_name?: string
+      model_provider?: string
+      web_search_used?: boolean
       [key: string]: any
     }
 
@@ -63,6 +66,10 @@ export async function GET(request: Request, { params }: { params: Promise<{ chat
         role: msg.role,
         content: msg.content,
         createdAt: new Date(msg.created_at),
+        // Include model information for proper display
+        model_name: msg.model_name,
+        model_provider: msg.model_provider,
+        web_search_used: msg.web_search_used,
       })) || []
 
     return Response.json({
