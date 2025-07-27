@@ -1,11 +1,12 @@
 "use client"
 
 import type React from "react"
-import { useState, useRef } from "react"
-import { useRouter } from "next/navigation"
+import { useState, useRef, useMemo } from "react"
+import { useRouter, useSearchParams } from "next/navigation"
 import { Button } from "@/components/ui/button"
+import { Input } from "@/components/ui/input"
 import TextareaAutosize from "react-textarea-autosize"
-import { SendHorizonal, Paperclip, Globe, ChevronsUpDown } from "lucide-react"
+import { SendHorizonal, Paperclip, Globe, ChevronsUpDown, Search } from "lucide-react"
 import { v4 as uuidv4 } from "uuid"
 import { useInitialQuery } from "@/context/InitialQueryContext"
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip"
@@ -15,27 +16,27 @@ import { LoginModal } from "@/components/auth/login-modal"
 
 const models = [
   // xAI Models
-  { label: "Grok 3", value: "grok-3", provider: "xAI" },
-  { label: "Grok 2", value: "grok-2", provider: "xAI" },
+  { label: "Grok 3", value: "grok-3", provider: "xAI", logo: "🤖" },
+  { label: "Grok 2", value: "grok-2", provider: "xAI", logo: "🤖" },
 
   // OpenAI Models
-  { label: "GPT-4o", value: "gpt-4o", provider: "OpenAI" },
-  { label: "GPT-4o Mini", value: "gpt-4o-mini", provider: "OpenAI" },
-  { label: "GPT-4 Turbo", value: "gpt-4-turbo", provider: "OpenAI" },
-  { label: "GPT-3.5 Turbo", value: "gpt-3.5-turbo", provider: "OpenAI" },
+  { label: "GPT-4o", value: "gpt-4o", provider: "OpenAI", logo: "🟢" },
+  { label: "GPT-4o Mini", value: "gpt-4o-mini", provider: "OpenAI", logo: "🟢" },
+  { label: "GPT-4 Turbo", value: "gpt-4-turbo", provider: "OpenAI", logo: "🟢" },
+  { label: "GPT-3.5 Turbo", value: "gpt-3.5-turbo", provider: "OpenAI", logo: "🟢" },
 
   // Anthropic Models
-  { label: "Claude 3.5 Sonnet", value: "claude-3-5-sonnet-20241022", provider: "Anthropic" },
-  { label: "Claude 3.5 Haiku", value: "claude-3-5-haiku-20241022", provider: "Anthropic" },
-  { label: "Claude 3 Opus", value: "claude-3-opus-20240229", provider: "Anthropic" },
+  { label: "Claude 3.5 Sonnet", value: "claude-3-5-sonnet-20241022", provider: "Anthropic", logo: "🟠" },
+  { label: "Claude 3.5 Haiku", value: "claude-3-5-haiku-20241022", provider: "Anthropic", logo: "🟠" },
+  { label: "Claude 3 Opus", value: "claude-3-opus-20240229", provider: "Anthropic", logo: "🟠" },
 
   // Mistral Models
-  { label: "Mistral Large", value: "mistral-large-latest", provider: "Mistral" },
-  { label: "Mistral Small", value: "mistral-small-latest", provider: "Mistral" },
+  { label: "Mistral Large", value: "mistral-large-latest", provider: "Mistral", logo: "🔴" },
+  { label: "Mistral Small", value: "mistral-small-latest", provider: "Mistral", logo: "🔴" },
 
   // DeepSeek Models
-  { label: "DeepSeek Chat", value: "deepseek-chat", provider: "DeepSeek" },
-  { label: "DeepSeek Coder", value: "deepseek-coder", provider: "DeepSeek" },
+  { label: "DeepSeek Chat", value: "deepseek-chat", provider: "DeepSeek", logo: "🔵" },
+  { label: "DeepSeek Coder", value: "deepseek-coder", provider: "DeepSeek", logo: "🔵" },
 ]
 
 interface SearchInputProps {
@@ -51,6 +52,10 @@ interface SearchInputProps {
   placeholder?: string
   disabled?: boolean
   className?: string
+  // Settings persistence
+  initialModel?: string
+  initialWebSearch?: boolean
+  onSettingsChange?: (model: string, webSearch: boolean) => void
 }
 
 export function SearchInput({
@@ -63,20 +68,31 @@ export function SearchInput({
   placeholder,
   disabled = false,
   className = "",
+  initialModel,
+  initialWebSearch,
+  onSettingsChange,
 }: SearchInputProps) {
   const { user } = useAuth()
   const router = useRouter()
+  const searchParams = useSearchParams()
   const { setInitialQuery } = useInitialQuery()
 
   // Internal state for search mode
   const [internalInput, setInternalInput] = useState("")
   const [isSubmitting, setIsSubmitting] = useState(false)
 
-  // Common state
+  // Common state with URL params support for persistence
   const [isTextareaFocused, setIsTextareaFocused] = useState(false)
-  const [isGlobeEnabled, setIsGlobeEnabled] = useState(false)
-  const [selectedModel, setSelectedModel] = useState(models[2].value) // Default to GPT-4o
+  const [isGlobeEnabled, setIsGlobeEnabled] = useState(() => {
+    if (initialWebSearch !== undefined) return initialWebSearch
+    return searchParams.get("webSearch") === "true" || false
+  })
+  const [selectedModel, setSelectedModel] = useState(() => {
+    if (initialModel) return initialModel
+    return searchParams.get("model") || models[2].value // Default to GPT-4o
+  })
   const [loginModalOpen, setLoginModalOpen] = useState(false)
+  const [modelSearchQuery, setModelSearchQuery] = useState("")
   const fileInputRef = useRef<HTMLInputElement>(null)
 
   // Determine which input and handler to use
@@ -86,17 +102,47 @@ export function SearchInput({
       ? externalHandleInputChange
       : (e: React.ChangeEvent<HTMLTextAreaElement>) => setInternalInput(e.target.value)
 
-  // Group models by provider for better organization
-  const groupedModels = models.reduce(
-    (acc, model) => {
-      if (!acc[model.provider]) {
-        acc[model.provider] = []
-      }
-      acc[model.provider].push(model)
-      return acc
-    },
-    {} as Record<string, typeof models>,
-  )
+  // Filter models based on search query
+  const filteredModels = useMemo(() => {
+    if (!modelSearchQuery.trim()) return models
+
+    const query = modelSearchQuery.toLowerCase()
+    return models.filter(
+      (model) =>
+        model.label.toLowerCase().includes(query) ||
+        model.provider.toLowerCase().includes(query) ||
+        model.value.toLowerCase().includes(query),
+    )
+  }, [modelSearchQuery])
+
+  // Group filtered models by provider
+  const groupedModels = useMemo(() => {
+    return filteredModels.reduce(
+      (acc, model) => {
+        if (!acc[model.provider]) {
+          acc[model.provider] = []
+        }
+        acc[model.provider].push(model)
+        return acc
+      },
+      {} as Record<string, typeof models>,
+    )
+  }, [filteredModels])
+
+  // Get current model info
+  const currentModel = models.find((m) => m.value === selectedModel)
+
+  // Handle settings change
+  const handleModelChange = (newModel: string) => {
+    setSelectedModel(newModel)
+    onSettingsChange?.(newModel, isGlobeEnabled)
+  }
+
+  const handleWebSearchToggle = () => {
+    const newWebSearch = !isGlobeEnabled
+    setIsGlobeEnabled(newWebSearch)
+    onSettingsChange?.(selectedModel, newWebSearch)
+  }
 
   const handleFileUpload = () => {
     if (!user) {
@@ -135,13 +181,19 @@ export function SearchInput({
       if (onSearchSubmit) {
         onSearchSubmit(input.trim(), options)
       } else {
-        // Default search behavior
+        // Default search behavior with URL params for persistence
         setIsSubmitting(true)
         try {
           const searchId = uuidv4()
           setInitialQuery(input.trim())
           setInternalInput("")
-          router.push(`/q/${searchId}`)
+
+          // Create URL with settings for persistence
+          const url = new URL(`/q/${searchId}`, window.location.origin)
+          url.searchParams.set("model", selectedModel)
+          url.searchParams.set("webSearch", isGlobeEnabled.toString())
+
+          router.push(url.toString())
         } catch (error) {
           console.error("Error:", error)
           setIsSubmitting(false)
@@ -210,25 +262,52 @@ export function SearchInput({
                     className="text-sm font-normal border-none flex items-center rounded-xl pl-2 pr-1 h-8"
                     disabled={isInputDisabled}
                   >
-                    {models.find((m) => m.value === selectedModel)?.label}
+                    <span className="mr-1">{currentModel?.logo}</span>
+                    {currentModel?.label}
                     <ChevronsUpDown className="ml-1 h-4 w-4" />
                   </Button>
                 </DropdownMenuTrigger>
-                <DropdownMenuContent className="min-w-[200px] max-h-[300px] overflow-y-auto">
-                  {Object.entries(groupedModels).map(([provider, providerModels]) => (
-                    <div key={provider}>
-                      <div className="px-2 py-1.5 text-sm font-semibold text-muted-foreground">{provider}</div>
-                      {providerModels.map((model) => (
-                        <DropdownMenuItem
-                          key={model.value}
-                          onClick={() => setSelectedModel(model.value)}
-                          className="pl-4"
-                        >
-                          {model.label}
-                        </DropdownMenuItem>
-                      ))}
+                <DropdownMenuContent className="min-w-[250px] max-h-[400px] overflow-y-auto">
+                  {/* Search input */}
+                  <div className="p-2 border-none">
+                    <div className="relative">
+                      <Search className="absolute left-2 top-1/2 transform -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+                      <Input
+                        placeholder="Search models..."
+                        value={modelSearchQuery}
+                        onChange={(e) => setModelSearchQuery(e.target.value)}
+                        className="pl-8 h-8 text-sm rounded-lg"
+                      />
                     </div>
-                  ))}
+                  </div>
+
+                  {/* Models list */}
+                  <div className="max-h-[300px] overflow-y-auto">
+                    {Object.keys(groupedModels).length === 0 ? (
+                      <div className="p-4 text-center text-sm text-muted-foreground">
+                        No models found matching "{modelSearchQuery}"
+                      </div>
+                    ) : (
+                      Object.entries(groupedModels).map(([provider, providerModels]) => (
+                        <div key={provider}>
+                          <div className="px-2 py-1.5 text-sm font-semibold text-muted-foreground">{provider}</div>
+                          {providerModels.map((model) => (
+                            <DropdownMenuItem
+                              key={model.value}
+                              onClick={() => {
+                                handleModelChange(model.value)
+                                setModelSearchQuery("")
+                              }}
+                              className="pl-4 flex items-center gap-2"
+                            >
+                              <span>{model.logo}</span>
+                              <span className={selectedModel === model.value ? "font-medium" : ""}>{model.label}</span>
+                            </DropdownMenuItem>
+                          ))}
+                        </div>
+                      ))
+                    )}
+                  </div>
                 </DropdownMenuContent>
               </DropdownMenu>
 
@@ -239,7 +318,7 @@ export function SearchInput({
                       variant="ghost"
                       size="icon"
                       type="button"
-                      onClick={() => setIsGlobeEnabled(!isGlobeEnabled)}
+                      onClick={handleWebSearchToggle}
                       disabled={isInputDisabled}
                       className={`rounded-xl h-8 w-8 transition-colors
                         ${
@@ -291,4 +370,9 @@ export function SearchInput({
       <LoginModal open={loginModalOpen} onOpenChange={setLoginModalOpen} />
     </>
   )
+}
+
+// Export function to get model info by value
+export function getModelInfo(modelValue: string) {
+  return models.find((model) => model.value === modelValue)
 }
