@@ -27,15 +27,31 @@ export async function GET(request: Request, { params }: { params: Promise<{ chat
       .eq("user_id", user.id)
       .single()
 
-    if (chatError || !chat) {
-      console.error("❌ Chat not found or access denied:", chatError)
+    if (chatError) {
+      if (chatError.code === "PGRST116") {
+        // Chat doesn't exist yet - this is normal for new chats
+        console.log("📝 Chat doesn't exist yet, returning empty state")
+        return Response.json({
+          chat: { id: chatId, title: "New Chat" },
+          messages: [],
+        })
+      }
+      console.error("❌ Chat error:", chatError)
       return Response.json({ error: "Chat not found" }, { status: 404 })
+    }
+
+    if (!chat) {
+      console.log("📝 Chat not found, returning empty state")
+      return Response.json({
+        chat: { id: chatId, title: "New Chat" },
+        messages: [],
+      })
     }
 
     // Get messages for the chat
     const { data: messages, error: messagesError } = await supabase
       .from("messages")
-      .select("*")
+      .select("*, model_name, model_provider, web_search_used")
       .eq("chat_id", chatId)
       .order("turn_number", { ascending: true })
       .order("message_order", { ascending: true })
@@ -53,6 +69,9 @@ export async function GET(request: Request, { params }: { params: Promise<{ chat
       role: string
       content: string
       created_at: string
+      model_name?: string
+      model_provider?: string
+      web_search_used?: boolean
       [key: string]: any
     }
 
@@ -63,6 +82,10 @@ export async function GET(request: Request, { params }: { params: Promise<{ chat
         role: msg.role,
         content: msg.content,
         createdAt: new Date(msg.created_at),
+        // Include model information for proper display
+        model_name: msg.model_name,
+        model_provider: msg.model_provider,
+        web_search_used: msg.web_search_used,
       })) || []
 
     return Response.json({

@@ -8,6 +8,7 @@ import Navbar from "@/components/Navbar"
 import Footer from "@/components/Footer"
 import Sidebar from "@/components/Sidebar"
 import { InitialQueryProvider } from "@/context/InitialQueryContext"
+import { ChatSettingsProvider } from "@/context/ChatSettingsContext"
 
 const inter = Inter({ subsets: ["latin"] })
 
@@ -27,12 +28,14 @@ export default function RootLayout({
         <ThemeProvider attribute="class" defaultTheme="system" enableSystem disableTransitionOnChange>
           <AuthProvider>
             <InitialQueryProvider>
-              <div className="flex flex-col min-h-screen bg-background text-foreground">
-                <Navbar />
-                <Sidebar />
-                <main className="flex flex-grow items-center justify-center">{children}</main>
-                <Footer />
-              </div>
+              <ChatSettingsProvider>
+                <div className="flex flex-col min-h-screen bg-background text-foreground">
+                  <Navbar />
+                  <Sidebar />
+                  <main className="flex flex-grow items-center justify-center">{children}</main>
+                  <Footer />
+                </div>
+              </ChatSettingsProvider>
             </InitialQueryProvider>
           </AuthProvider>
         </ThemeProvider>

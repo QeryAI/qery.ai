@@ -1,56 +1,32 @@
 "use client"
-
-import type React from "react"
 import { useEffect, useRef, useState } from "react"
+import type React from "react"
+
 import { useRouter } from "next/navigation"
 import { useInitialQuery } from "@/context/InitialQueryContext"
+import { useChatSettings } from "@/context/ChatSettingsContext"
 import { useAuth } from "@/components/auth/auth-provider"
 import { UserAvatar } from "@/components/auth/user-avatar"
 import { useChat } from "@ai-sdk/react"
-import TextareaAutosize from "react-textarea-autosize"
-import {
-  SendHorizonal,
-  Globe,
-  Paperclip,
-  ChevronsUpDown,
-  MoreVertical,
-  Mail,
-  Github,
-  Info,
-  HelpCircle,
-  FileText,
-} from "lucide-react"
+import { MoreVertical, Mail, Github, Info, HelpCircle, FileText } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
-import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
 import { LoginModal } from "@/components/auth/login-modal"
+import { SearchInput, getModelInfo } from "@/components/search-input"
+import { getProviderLogo, getModelLogo } from "@/components/model-logos"
 import { useParams } from "next/navigation"
 
-const models = [
-  // xAI Models
-  { label: "Grok 3", value: "grok-3", provider: "xAI" },
-  { label: "Grok 2", value: "grok-2", provider: "xAI" },
-
-  // OpenAI Models
-  { label: "GPT-4o", value: "gpt-4o", provider: "OpenAI" },
-  { label: "GPT-4o Mini", value: "gpt-4o-mini", provider: "OpenAI" },
-  { label: "GPT-4 Turbo", value: "gpt-4-turbo", provider: "OpenAI" },
-  { label: "GPT-3.5 Turbo", value: "gpt-3.5-turbo", provider: "OpenAI" },
-
-  // Anthropic Models
-  { label: "Claude 3.5 Sonnet", value: "claude-3-5-sonnet-20241022", provider: "Anthropic" },
-  { label: "Claude 3.5 Haiku", value: "claude-3-5-haiku-20241022", provider: "Anthropic" },
-  { label: "Claude 3 Opus", value: "claude-3-opus-20240229", provider: "Anthropic" },
-
-  // Mistral Models
-  { label: "Mistral Large", value: "mistral-large-latest", provider: "Mistral" },
-  { label: "Mistral Small", value: "mistral-small-latest", provider: "Mistral" },
-
-  // DeepSeek Models
-  { label: "DeepSeek Chat", value: "deepseek-chat", provider: "DeepSeek" },
-  { label: "DeepSeek Coder", value: "deepseek-coder", provider: "DeepSeek" },
-]
+// Add type definition for message with model info
+interface MessageWithModelInfo {
+  id: string
+  role: "user" | "assistant"
+  content: string
+  createdAt?: Date
+  model_name?: string
+  model_provider?: string
+  web_search_used?: boolean
+}
 
 // Simple markdown renderer for basic formatting
 const renderMarkdown = (text: string) => {
@@ -77,38 +53,46 @@ export default function Chat() {
   const { user, loading } = useAuth()
   const router = useRouter()
   const { initialQuery, setInitialQuery } = useInitialQuery()
-  const [isTextareaFocused, setIsTextareaFocused] = useState(false)
-  const [isGlobeEnabled, setIsGlobeEnabled] = useState(false)
-  const [selectedModel, setSelectedModel] = useState(models[2].value) // Default to GPT-4o
+  const { selectedModel, webSearchEnabled, setSettings } = useChatSettings()
   const [loginModalOpen, setLoginModalOpen] = useState(false)
-  const fileInputRef = useRef<HTMLInputElement>(null)
   const chatBottomRef = useRef<HTMLDivElement>(null)
   const [isEllipsisOpen, setIsEllipsisOpen] = useState(false)
   const [chatData, setChatData] = useState<{ id: string; title: string } | null>(null)
   const [loadingChat, setLoadingChat] = useState(true)
   const [initialMessageSent, setInitialMessageSent] = useState(false)
   const [lastUserMessageCount, setLastUserMessageCount] = useState(0)
+  const [currentStreamingSettings, setCurrentStreamingSettings] = useState<{
+    model: string
+    webSearch: boolean
+  } | null>(null)
+  // Track the settings used for each turn to display during streaming
+  const [turnSettings, setTurnSettings] = useState<Map<number, { model: string; webSearch: boolean }>>(new Map())
   const params = useParams()
 
   console.log("🎯 Chat component rendered")
   console.log("📝 Initial query:", initialQuery)
   console.log("👤 User:", user?.email || "Not logged in")
   console.log("🆔 Chat ID:", params.id)
+  console.log("⚙️ Current settings:", { model: selectedModel, webSearch: webSearchEnabled })
 
-  const { messages, input, handleInputChange, handleSubmit, isLoading, append, error, setMessages } = useChat({
+  const { messages, input, handleInputChange, handleSubmit, isLoading, append, error, setMessages, reload } = useChat({
     api: "/api/chat",
     body: {
-      webSearch: isGlobeEnabled,
+      chatId: params.id,
+      webSearch: webSearchEnabled,
       model: selectedModel,
-      chatId: params.id, // Pass the chat ID to the API
     },
     onFinish: (message) => {
       console.log("✅ Chat finished with message:", message)
+      // Clear streaming settings when response is complete
+      setCurrentStreamingSettings(null)
       // Scroll to bottom when response is complete
       chatBottomRef.current?.scrollIntoView({ behavior: "smooth" })
     },
     onError: (error) => {
       console.error("❌ Chat error:", error)
+      // Clear streaming settings on error
+      setCurrentStreamingSettings(null)
     },
     onResponse: (response) => {
       console.log("📡 Chat response received:", response.status, response.statusText)
@@ -132,18 +116,103 @@ export default function Chat() {
   // Load existing chat and messages when component mounts
   useEffect(() => {
     const loadChatData = async () => {
-      if (!user || !params.id) {
+      // Don't proceed if auth is still loading
+      if (loading) {
+        console.log("⏳ Authentication still loading, waiting...")
+        return
+      }
+
+      // Don't proceed if no user (they'll see the login required state)
+      if (!user) {
+        console.log("👤 No user found, skipping chat data load")
+        setLoadingChat(false)
+        return
+      }
+
+      // Don't proceed if no chat ID
+      if (!params.id) {
+        console.log("🆔 No chat ID provided")
         setLoadingChat(false)
         return
       }
 
       try {
-        console.log("🔄 Loading chat data for:", params.id)
+        console.log("🔄 Loading chat data for:", params.id, "user:", user.email)
+
+        // Add a small delay to ensure auth cookies are properly set
+        await new Promise((resolve) => setTimeout(resolve, 100))
+
         const response = await fetch(`/api/chat/${params.id}`, {
           credentials: "include",
+          headers: {
+            "Cache-Control": "no-cache",
+          },
         })
 
+        console.log("📡 Chat API response:", response.status, response.statusText)
+
         if (!response.ok) {
+          if (response.status === 401) {
+            console.warn("⚠️ Authentication failed, but user exists. Retrying in 500ms...")
+            // Retry once after a short delay for auth to settle
+            await new Promise((resolve) => setTimeout(resolve, 500))
+
+            const retryResponse = await fetch(`/api/chat/${params.id}`, {
+              credentials: "include",
+              headers: {
+                "Cache-Control": "no-cache",
+              },
+            })
+
+            if (!retryResponse.ok) {
+              if (retryResponse.status === 401) {
+                console.error("❌ Authentication still failing after retry")
+                setLoadingChat(false)
+                return
+              }
+              throw new Error(`Failed to load chat: ${retryResponse.status}`)
+            }
+
+            const retryData = await retryResponse.json()
+            console.log("✅ Chat data loaded on retry:", retryData)
+            setChatData(retryData.chat)
+
+            if (retryData.messages && retryData.messages.length > 0) {
+              console.log("📨 Setting existing messages:", retryData.messages.length)
+              setMessages(retryData.messages)
+              setInitialMessageSent(true)
+              setLastUserMessageCount(retryData.messages.filter((m: any) => m.role === "user").length)
+
+              // Build turn settings map from existing messages
+              const newTurnSettings = new Map<number, { model: string; webSearch: boolean }>()
+              retryData.messages.forEach((msg: any) => {
+                if (msg.role === "user" && msg.model_name) {
+                  const turnNumber = Math.ceil((retryData.messages.indexOf(msg) + 1) / 2)
+                  newTurnSettings.set(turnNumber, {
+                    model: msg.model_name,
+                    webSearch: msg.web_search_used || false,
+                  })
+                }
+              })
+              setTurnSettings(newTurnSettings)
+
+              // Set chat settings from database if user hasn't made changes
+              const isDefaultSettings = selectedModel === "gpt-4o" && webSearchEnabled === false
+              const lastMessage = retryData.messages[retryData.messages.length - 1]
+
+              if (isDefaultSettings && lastMessage && lastMessage.model_name) {
+                console.log("🔄 Setting chat settings from last message:", {
+                  model: lastMessage.model_name,
+                  webSearch: lastMessage.web_search_used || false,
+                })
+                setSettings(lastMessage.model_name, lastMessage.web_search_used || false)
+              }
+            }
+
+            setLoadingChat(false)
+            return
+          }
+
           if (response.status === 404) {
             console.log("📝 Chat not found, will be created on first message")
             setLoadingChat(false)
@@ -163,6 +232,37 @@ export default function Chat() {
           setMessages(data.messages)
           setInitialMessageSent(true) // Mark as sent since we have existing messages
           setLastUserMessageCount(data.messages.filter((m: any) => m.role === "user").length)
+
+          // Build turn settings map from existing messages
+          const newTurnSettings = new Map<number, { model: string; webSearch: boolean }>()
+          data.messages.forEach((msg: any) => {
+            if (msg.role === "user" && msg.model_name) {
+              const turnNumber = Math.ceil((data.messages.indexOf(msg) + 1) / 2)
+              newTurnSettings.set(turnNumber, {
+                model: msg.model_name,
+                webSearch: msg.web_search_used || false,
+              })
+            }
+          })
+          setTurnSettings(newTurnSettings)
+
+          // Only set chat settings from database if user hasn't made any manual changes
+          // Check if current settings are still defaults
+          const isDefaultSettings = selectedModel === "gpt-4o" && webSearchEnabled === false
+          const lastMessage = data.messages[data.messages.length - 1]
+
+          if (isDefaultSettings && lastMessage && lastMessage.model_name) {
+            console.log("🔄 Setting chat settings from last message (no user changes detected):", {
+              model: lastMessage.model_name,
+              webSearch: lastMessage.web_search_used || false,
+            })
+            setSettings(lastMessage.model_name, lastMessage.web_search_used || false)
+          } else {
+            console.log("👤 Keeping user's current settings:", {
+              model: selectedModel,
+              webSearch: webSearchEnabled,
+            })
+          }
         }
       } catch (error) {
         console.error("❌ Error loading chat data:", error)
@@ -172,7 +272,7 @@ export default function Chat() {
     }
 
     loadChatData()
-  }, [user, params.id, setMessages])
+  }, [user, loading, params.id, setMessages])
 
   // Send initial query when component mounts (only if no existing messages and user is authenticated)
   useEffect(() => {
@@ -193,6 +293,15 @@ export default function Chat() {
       console.log("🚀 Sending initial query:", initialQuery)
       setInitialMessageSent(true) // Prevent duplicate sends
 
+      // Store current settings for streaming display
+      const currentTurnNumber = 1
+      const settings = {
+        model: selectedModel,
+        webSearch: webSearchEnabled,
+      }
+      setCurrentStreamingSettings(settings)
+      setTurnSettings((prev) => new Map(prev).set(currentTurnNumber, settings))
+
       // Use append to add the message and trigger the API call
       const messageContent = initialQuery.trim()
       console.log("📤 Using append to send message:", messageContent)
@@ -201,12 +310,32 @@ export default function Chat() {
       setInitialQuery("")
 
       // The append function from useChat automatically handles the API call
-      append({
-        role: "user",
-        content: messageContent,
-      })
+      append(
+        {
+          role: "user",
+          content: messageContent,
+        },
+        {
+          body: {
+            chatId: params.id,
+            webSearch: webSearchEnabled,
+            model: selectedModel,
+          },
+        },
+      )
     }
-  }, [initialQuery, messages.length, append, user, loadingChat, initialMessageSent, isLoading, setInitialQuery])
+  }, [
+    initialQuery,
+    messages.length,
+    append,
+    user,
+    loadingChat,
+    initialMessageSent,
+    isLoading,
+    setInitialQuery,
+    selectedModel,
+    webSearchEnabled,
+  ])
 
   // Auto-scroll to bottom when new messages arrive
   useEffect(() => {
@@ -222,58 +351,63 @@ export default function Chat() {
     }
   }, [user, loginModalOpen])
 
-  const handleFileUpload = () => {
-    if (!user) {
-      setLoginModalOpen(true)
-      return
+  // Custom submit handler that includes current settings
+  const handleChatSubmit = (e: React.FormEvent, options?: any) => {
+    // Calculate the turn number for this new message
+    const currentTurnNumber = Math.ceil((messages.length + 1) / 2)
+
+    // Store current settings for streaming display
+    const settings = {
+      model: selectedModel,
+      webSearch: webSearchEnabled,
     }
-    fileInputRef.current?.click()
-  }
+    setCurrentStreamingSettings(settings)
+    setTurnSettings((prev) => new Map(prev).set(currentTurnNumber, settings))
 
-  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const files = e.target.files
-    if (files) {
-      console.log("📁 Files selected:", files)
-    }
-  }
+    console.log("📤 Submitting with current settings:", settings)
 
-  const onSubmit = (e: React.FormEvent) => {
-    e.preventDefault()
-    console.log("📝 Form submitted with input:", input)
-
-    if (!user) {
-      console.log("❌ User not authenticated, showing login modal")
-      setLoginModalOpen(true)
-      return
+    // Create the body with current settings
+    const requestBody = {
+      chatId: params.id,
+      webSearch: webSearchEnabled,
+      model: selectedModel,
     }
 
-    if (!input.trim() || isLoading) {
-      console.log("⚠️ Form submission blocked - empty input or loading")
-      return
-    }
-
-    console.log("📤 Submitting form with data:", { webSearch: isGlobeEnabled, model: selectedModel })
-
-    handleSubmit(e, {
-      data: {
-        webSearch: isGlobeEnabled,
-        model: selectedModel,
-        ...(typeof params.id === "string" && { chatId: params.id }),
+    // Call handleSubmit with the body merged into options
+    const updatedOptions = {
+      ...options,
+      body: {
+        ...requestBody,
+        ...(options?.body || {}),
       },
-    })
+    }
+
+    console.log("📤 Final request body:", updatedOptions.body)
+
+    handleSubmit(e, updatedOptions)
   }
 
-  // Group models by provider for better organization
-  const groupedModels = models.reduce(
-    (acc, model) => {
-      if (!acc[model.provider]) {
-        acc[model.provider] = []
+  // Helper function to get settings for a specific message
+  const getMessageSettings = (message: any, messageIndex: number) => {
+    // If message has stored model info, use that
+    if (message.model_name) {
+      return {
+        model: message.model_name,
+        webSearch: message.web_search_used || false,
       }
-      acc[model.provider].push(model)
-      return acc
-    },
-    {} as Record<string, typeof models>,
-  )
+    }
+
+    // Calculate turn number from message index
+    const turnNumber = Math.ceil((messageIndex + 1) / 2)
+
+    // If we're currently streaming and this is the current turn, use streaming settings
+    if (isLoading && turnNumber === Math.ceil((messages.length + 1) / 2)) {
+      return currentStreamingSettings || { model: selectedModel, webSearch: webSearchEnabled }
+    }
+
+    // Use stored turn settings
+    return turnSettings.get(turnNumber) || { model: selectedModel, webSearch: webSearchEnabled }
+  }
 
   // Show loading state while checking authentication
   if (loading) {
@@ -389,12 +523,15 @@ export default function Chat() {
   const assistantMessageCount = messages.filter((m) => m.role === "assistant").length
   const shouldShowAssistantSkeleton = isLoading && userMessageCount > assistantMessageCount
 
+  // Get current model info for display
+  const currentModelInfo = getModelInfo(selectedModel)
+
   return (
     <>
       <div className="flex flex-col w-full max-w-2xl mx-auto stretch h-[100dvh]">
         {/* Messages */}
         <div className="flex-1 overflow-y-auto pb-36 pt-24 px-4">
-          {messages.map((message) => {
+          {messages.map((message, index) => {
             console.log("🎨 Rendering message:", message)
             return (
               <div key={message.id} className="mb-8">
@@ -407,6 +544,39 @@ export default function Chat() {
                 ) : (
                   <div className="flex justify-start">
                     <div className="max-w-none w-full prose prose-gray dark:prose-invert">
+                      {/* Model info header - use message-specific data or turn settings */}
+                      <div className="flex items-center gap-2 mb-3 text-sm text-muted-foreground">
+                        {(() => {
+                          const messageSettings = getMessageSettings(message, index)
+                          const messageModelInfo = getModelInfo(messageSettings.model)
+
+                          return (
+                            <>
+                              {/* Provider Logo */}
+                              {messageModelInfo?.providerLogo && (
+                                <span className="flex items-center">{getProviderLogo(messageModelInfo.provider)}</span>
+                              )}
+
+                              {/* Model Logo */}
+                              {messageModelInfo?.modelLogo && (
+                                <span className="flex items-center">{getModelLogo(messageSettings.model)}</span>
+                              )}
+
+                              {/* Model Name */}
+                              <span className="font-medium">{messageModelInfo?.label || messageSettings.model}</span>
+
+                              {/* Web Search Tag */}
+                              {messageSettings.webSearch && (
+                                <span className="text-xs bg-blue-100 dark:bg-blue-900/30 text-blue-600 dark:text-blue-400 px-2 py-1 rounded-full">
+                                  Web Search
+                                </span>
+                              )}
+                            </>
+                          )
+                        })()}
+                      </div>
+
+                      {/* Message Content */}
                       <div className="text-foreground leading-relaxed">{renderMarkdown(message.content)}</div>
                     </div>
                   </div>
@@ -419,6 +589,38 @@ export default function Chat() {
           {shouldShowAssistantSkeleton && (
             <div className="flex justify-start mb-8">
               <div className="w-full max-w-none space-y-3">
+                {/* Model info header skeleton - use streaming settings if available, otherwise current selection */}
+                <div className="flex items-center gap-2 mb-3">
+                  {(() => {
+                    const streamingModel = currentStreamingSettings?.model || selectedModel
+                    const streamingWebSearch = currentStreamingSettings?.webSearch ?? webSearchEnabled
+                    const streamingModelInfo = getModelInfo(streamingModel)
+
+                    return (
+                      <>
+                        {streamingModelInfo?.providerLogo && (
+                          <span className="flex items-center">{getProviderLogo(streamingModelInfo.provider)}</span>
+                        )}
+
+                        {streamingModelInfo?.modelLogo && (
+                          <span className="flex items-center">{getModelLogo(streamingModel)}</span>
+                        )}
+
+                        <span className="text-sm font-medium text-muted-foreground">
+                          {streamingModelInfo?.label || streamingModel}
+                        </span>
+
+                        {streamingWebSearch && (
+                          <span className="text-xs bg-blue-100 dark:bg-blue-900/30 text-blue-600 dark:text-blue-400 px-2 py-1 rounded-full">
+                            Web Search
+                          </span>
+                        )}
+                      </>
+                    )
+                  })()}
+                </div>
+
+                {/* Content skeleton */}
                 <Skeleton className="h-4 w-full" />
                 <Skeleton className="h-4 w-[90%]" />
                 <Skeleton className="h-4 w-[75%]" />
@@ -442,123 +644,24 @@ export default function Chat() {
           <div ref={chatBottomRef} />
         </div>
 
-        {/* Avatar, Input and MoreVertical Ellipsis container */}
+        {/* Fixed input form container */}
         <div className="w-full fixed bottom-0 left-0 right-0 flex justify-center z-50 bg-background">
+          <div className="w-full max-w-2xl m-4">
+            <SearchInput
+              mode="chat"
+              input={input}
+              handleInputChange={handleInputChange}
+              handleSubmit={handleChatSubmit}
+              isLoading={isLoading}
+              placeholder="Ask a follow-up question..."
+            />
+          </div>
 
-          {/* Fixed input form - Higher z-index than footer */}
-          <form
-            onSubmit={onSubmit}
-            className="w-full fixed bottom-0 left-0 right-0 flex justify-center bg-background z-50"
-            style={{ paddingBottom: "env(safe-area-inset-bottom)" }}
-          >
-            <div
-              className={`w-full max-w-2xl flex flex-col rounded-3xl bg-secondary/40 dark:bg-secondary/30 p-2 gap-1 border transition-all duration-200 m-4 ${
-                isTextareaFocused ? "border-[hsl(var(--border-focus))]" : "border-neutral-200 dark:border-neutral-800"
-              }`}
-            >
-              <TextareaAutosize
-                placeholder="Ask a follow-up question..."
-                className="w-full p-2 rounded resize-none bg-transparent text-base text-foreground placeholder:text-muted-foreground border-none focus:outline-none relative"
-                style={{ width: "100%" }}
-                value={input}
-                onChange={handleInputChange}
-                minRows={1}
-                maxRows={10}
-                onFocus={() => setIsTextareaFocused(true)}
-                onBlur={() => setIsTextareaFocused(false)}
-                disabled={isLoading}
-              />
-
-              {/* Control Bar */}
-              <div className="flex flex-row items-center gap-1 justify-between flex-wrap pt-2">
-                <div className="flex items-center gap-1 px-2">
-                  <DropdownMenu>
-                    <DropdownMenuTrigger asChild>
-                      <Button
-                        variant="ghost"
-                        className="text-sm font-normal border-none flex items-center rounded-xl pl-2 pr-1 h-8"
-                      >
-                        {models.find((m) => m.value === selectedModel)?.label}
-                        <ChevronsUpDown className="ml-1 h-4 w-4" />
-                      </Button>
-                    </DropdownMenuTrigger>
-                    <DropdownMenuContent className="min-w-[200px] max-h-[300px] overflow-y-auto">
-                      {Object.entries(groupedModels).map(([provider, providerModels]) => (
-                        <div key={provider}>
-                          <div className="px-2 py-1.5 text-sm font-semibold text-muted-foreground">{provider}</div>
-                          {providerModels.map((model) => (
-                            <DropdownMenuItem
-                              key={model.value}
-                              onClick={() => setSelectedModel(model.value)}
-                              className="pl-4"
-                            >
-                              {model.label}
-                            </DropdownMenuItem>
-                          ))}
-                        </div>
-                      ))}
-                    </DropdownMenuContent>
-                  </DropdownMenu>
-
-                  <TooltipProvider>
-                    <Tooltip>
-                      <TooltipTrigger asChild>
-                        <Button
-                          variant="ghost"
-                          size="icon"
-                          type="button"
-                          onClick={() => setIsGlobeEnabled(!isGlobeEnabled)}
-                          className={`rounded-xl h-8 w-8 transition-colors
-                            ${
-                              isGlobeEnabled
-                                ? "bg-blue-100 dark:bg-blue-900/30 text-blue-500 dark:text-blue-400"
-                                : "text-muted-foreground hover:text-blue-500 dark:hover:text-blue-400"
-                            }
-                          `}
-                        >
-                          <Globe className="h-4 w-4" />
-                        </Button>
-                      </TooltipTrigger>
-                      <TooltipContent
-                        side="bottom"
-                        className="px-3 py-2 text-xs bg-zinc-800/80 dark:bg-zinc-700/80 text-zinc-200 rounded-lg shadow-lg border-none"
-                      >
-                        {isGlobeEnabled ? "Disable Web Search" : "Enable Web Search"}
-                      </TooltipContent>
-                    </Tooltip>
-                  </TooltipProvider>
-                </div>
-
-                <div className="flex items-center gap-1">
-                  <input type="file" ref={fileInputRef} onChange={handleFileChange} className="hidden" multiple />
-                  <Button
-                    variant="ghost"
-                    size="icon"
-                    type="button"
-                    onClick={handleFileUpload}
-                    className="rounded-xl h-8 w-8"
-                  >
-                    <Paperclip className="h-4 w-4" />
-                  </Button>
-                  <Button
-                    variant="secondary"
-                    size="icon"
-                    type="submit"
-                    disabled={isLoading || !input.trim()}
-                    className="rounded-2xl bg-zinc-300 hover:bg-zinc-200 dark:bg-zinc-600 dark:hover:bg-zinc-500"
-                  >
-                    <SendHorizonal className="h-5 w-5" />
-                  </Button>
-                </div>
-              </div>
-            </div>
-          </form>
-          
           {/* Avatar component at the left side */}
           <div className="fixed bottom-0 left-0 flex justify-end z-50 my-2 mx-4 hidden md:flex">
             <UserAvatar />
           </div>
-          
+
           {/* MoreVertical Ellipsis at the right side */}
           <div className="fixed bottom-0 right-0 flex justify-end z-50 my-2 mx-4 hidden md:flex">
             <DropdownMenu open={isEllipsisOpen} onOpenChange={setIsEllipsisOpen}>
@@ -590,7 +693,7 @@ export default function Chat() {
                     <a href="https://x.com/QeryAIX" target="_blank" rel="noopener noreferrer">
                       <Button variant="ghost" size="icon" className="rounded-lg">
                         <svg className="h-4 w-4" fill="currentColor" viewBox="0 0 24 24" aria-hidden="true">
-                          <path d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z" />
+                          <path d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.80l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z" />
                         </svg>
                       </Button>
                     </a>
