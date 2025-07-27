@@ -116,18 +116,103 @@ export default function Chat() {
   // Load existing chat and messages when component mounts
   useEffect(() => {
     const loadChatData = async () => {
-      if (!user || !params.id) {
+      // Don't proceed if auth is still loading
+      if (loading) {
+        console.log("⏳ Authentication still loading, waiting...")
+        return
+      }
+
+      // Don't proceed if no user (they'll see the login required state)
+      if (!user) {
+        console.log("👤 No user found, skipping chat data load")
+        setLoadingChat(false)
+        return
+      }
+
+      // Don't proceed if no chat ID
+      if (!params.id) {
+        console.log("🆔 No chat ID provided")
         setLoadingChat(false)
         return
       }
 
       try {
-        console.log("🔄 Loading chat data for:", params.id)
+        console.log("🔄 Loading chat data for:", params.id, "user:", user.email)
+
+        // Add a small delay to ensure auth cookies are properly set
+        await new Promise((resolve) => setTimeout(resolve, 100))
+
         const response = await fetch(`/api/chat/${params.id}`, {
           credentials: "include",
+          headers: {
+            "Cache-Control": "no-cache",
+          },
         })
 
+        console.log("📡 Chat API response:", response.status, response.statusText)
+
         if (!response.ok) {
+          if (response.status === 401) {
+            console.warn("⚠️ Authentication failed, but user exists. Retrying in 500ms...")
+            // Retry once after a short delay for auth to settle
+            await new Promise((resolve) => setTimeout(resolve, 500))
+
+            const retryResponse = await fetch(`/api/chat/${params.id}`, {
+              credentials: "include",
+              headers: {
+                "Cache-Control": "no-cache",
+              },
+            })
+
+            if (!retryResponse.ok) {
+              if (retryResponse.status === 401) {
+                console.error("❌ Authentication still failing after retry")
+                setLoadingChat(false)
+                return
+              }
+              throw new Error(`Failed to load chat: ${retryResponse.status}`)
+            }
+
+            const retryData = await retryResponse.json()
+            console.log("✅ Chat data loaded on retry:", retryData)
+            setChatData(retryData.chat)
+
+            if (retryData.messages && retryData.messages.length > 0) {
+              console.log("📨 Setting existing messages:", retryData.messages.length)
+              setMessages(retryData.messages)
+              setInitialMessageSent(true)
+              setLastUserMessageCount(retryData.messages.filter((m: any) => m.role === "user").length)
+
+              // Build turn settings map from existing messages
+              const newTurnSettings = new Map<number, { model: string; webSearch: boolean }>()
+              retryData.messages.forEach((msg: any) => {
+                if (msg.role === "user" && msg.model_name) {
+                  const turnNumber = Math.ceil((retryData.messages.indexOf(msg) + 1) / 2)
+                  newTurnSettings.set(turnNumber, {
+                    model: msg.model_name,
+                    webSearch: msg.web_search_used || false,
+                  })
+                }
+              })
+              setTurnSettings(newTurnSettings)
+
+              // Set chat settings from database if user hasn't made changes
+              const isDefaultSettings = selectedModel === "gpt-4o" && webSearchEnabled === false
+              const lastMessage = retryData.messages[retryData.messages.length - 1]
+
+              if (isDefaultSettings && lastMessage && lastMessage.model_name) {
+                console.log("🔄 Setting chat settings from last message:", {
+                  model: lastMessage.model_name,
+                  webSearch: lastMessage.web_search_used || false,
+                })
+                setSettings(lastMessage.model_name, lastMessage.web_search_used || false)
+              }
+            }
+
+            setLoadingChat(false)
+            return
+          }
+
           if (response.status === 404) {
             console.log("📝 Chat not found, will be created on first message")
             setLoadingChat(false)
@@ -187,7 +272,7 @@ export default function Chat() {
     }
 
     loadChatData()
-  }, [user, params.id, setMessages]) // Remove setSettings from dependencies to prevent loops
+  }, [user, loading, params.id, setMessages])
 
   // Send initial query when component mounts (only if no existing messages and user is authenticated)
   useEffect(() => {
