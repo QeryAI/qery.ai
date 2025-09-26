@@ -568,52 +568,64 @@ export default function Chat() {
   // Show skeleton while loading existing chat data (full page skeleton with form)
   if (loadingChat) {
     return (
-      <div className="flex flex-col w-full max-w-2xl mx-auto stretch h-[100dvh]">
+      <div className="flex flex-col w-full stretch h-[100dvh]">
         <div className="flex-1 overflow-y-auto pb-36 pt-24">
-          <div className="space-y-8 px-4">
+          <div className="max-w-2xl mx-auto">
             {/* Skeleton for multiple user and assistant messages */}
-            <div className="flex justify-end">
-              <div className="bg-secondary rounded-2xl px-4 py-3 max-w-[80%]">
-                <Skeleton className="h-4 w-48" />
+            <div className="mb-8 px-4">
+              <div className="flex justify-end">
+                <div className="bg-secondary rounded-2xl px-4 py-3 max-w-[80%]">
+                  <Skeleton className="h-4 w-48" />
+                </div>
               </div>
             </div>
 
-            <div className="flex justify-start">
-              <div className="w-full max-w-none space-y-3">
-                <Skeleton className="h-4 w-full" />
-                <Skeleton className="h-4 w-[90%]" />
-                <Skeleton className="h-4 w-[75%]" />
-                <Skeleton className="h-4 w-[85%]" />
+            <div className="mb-8 px-4">
+              <div className="flex justify-start">
+                <div className="w-full max-w-none space-y-3">
+                  <Skeleton className="h-4 w-full" />
+                  <Skeleton className="h-4 w-[90%]" />
+                  <Skeleton className="h-4 w-[75%]" />
+                  <Skeleton className="h-4 w-[85%]" />
+                </div>
               </div>
             </div>
 
-            <div className="flex justify-end">
-              <div className="bg-secondary rounded-2xl px-4 py-3 max-w-[80%]">
-                <Skeleton className="h-4 w-64" />
+            <div className="mb-8 px-4">
+              <div className="flex justify-end">
+                <div className="bg-secondary rounded-2xl px-4 py-3 max-w-[80%]">
+                  <Skeleton className="h-4 w-64" />
+                </div>
               </div>
             </div>
 
-            <div className="flex justify-start">
-              <div className="w-full max-w-none space-y-3">
-                <Skeleton className="h-4 w-full" />
-                <Skeleton className="h-4 w-[95%]" />
-                <Skeleton className="h-4 w-[80%]" />
-                <Skeleton className="h-4 w-[70%]" />
-                <Skeleton className="h-4 w-[60%]" />
+            <div className="mb-8 px-4">
+              <div className="flex justify-start">
+                <div className="w-full max-w-none space-y-3">
+                  <Skeleton className="h-4 w-full" />
+                  <Skeleton className="h-4 w-[95%]" />
+                  <Skeleton className="h-4 w-[80%]" />
+                  <Skeleton className="h-4 w-[70%]" />
+                  <Skeleton className="h-4 w-[60%]" />
+                </div>
               </div>
             </div>
 
-            <div className="flex justify-end">
-              <div className="bg-secondary rounded-2xl px-4 py-3 max-w-[80%]">
-                <Skeleton className="h-4 w-56" />
+            <div className="mb-8 px-4">
+              <div className="flex justify-end">
+                <div className="bg-secondary rounded-2xl px-4 py-3 max-w-[80%]">
+                  <Skeleton className="h-4 w-56" />
+                </div>
               </div>
             </div>
 
-            <div className="flex justify-start">
-              <div className="w-full max-w-none space-y-3">
-                <Skeleton className="h-4 w-full" />
-                <Skeleton className="h-4 w-[88%]" />
-                <Skeleton className="h-4 w-[92%]" />
+            <div className="mb-8 px-4">
+              <div className="flex justify-start">
+                <div className="w-full max-w-none space-y-3">
+                  <Skeleton className="h-4 w-full" />
+                  <Skeleton className="h-4 w-[88%]" />
+                  <Skeleton className="h-4 w-[92%]" />
+                </div>
               </div>
             </div>
           </div>
