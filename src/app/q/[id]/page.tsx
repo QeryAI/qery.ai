@@ -16,6 +16,9 @@ import { LoginModal } from "@/components/auth/login-modal"
 import { SearchInput, getModelInfo } from "@/components/search-input"
 import { getProviderLogo, getModelLogo } from "@/components/model-logos"
 import { useParams } from "next/navigation"
+import ReactMarkdown from 'react-markdown'
+import rehypeHighlight from 'rehype-highlight'
+import remarkGfm from 'remark-gfm'
 
 // Add type definition for message with model info
 interface MessageWithModelInfo {
@@ -28,25 +31,58 @@ interface MessageWithModelInfo {
   web_search_used?: boolean
 }
 
-// Simple markdown renderer for basic formatting
+// Markdown renderer with syntax highlighting
 const renderMarkdown = (text: string) => {
-  // Handle bold text **text**
-  const boldRegex = /\*\*(.*?)\*\*/g
-  const parts = text.split(boldRegex)
-
-  return parts.map((part, index) => {
-    if (index % 2 === 1) {
-      // This is bold text
-      return <strong key={index}>{part}</strong>
-    }
-    // Handle line breaks
-    return part.split("\n").map((line, lineIndex, array) => (
-      <span key={`${index}-${lineIndex}`}>
-        {line}
-        {lineIndex < array.length - 1 && <br />}
-      </span>
-    ))
-  })
+  return (
+    <ReactMarkdown
+      remarkPlugins={[remarkGfm]}
+      rehypePlugins={[rehypeHighlight]}
+      components={{
+        // Custom styling for headers
+        h1: ({ children }) => <h1 className="text-2xl font-bold mb-4 mt-6 first:mt-0">{children}</h1>,
+        h2: ({ children }) => <h2 className="text-xl font-bold mb-3 mt-5 first:mt-0">{children}</h2>,
+        h3: ({ children }) => <h3 className="text-lg font-bold mb-2 mt-4 first:mt-0">{children}</h3>,
+        h4: ({ children }) => <h4 className="text-base font-bold mb-2 mt-3 first:mt-0">{children}</h4>,
+        h5: ({ children }) => <h5 className="text-sm font-bold mb-1 mt-2 first:mt-0">{children}</h5>,
+        h6: ({ children }) => <h6 className="text-xs font-bold mb-1 mt-2 first:mt-0">{children}</h6>,
+        // Custom styling for code blocks
+        code: (props: { inline?: boolean; className?: string; children?: React.ReactNode } & React.HTMLAttributes<HTMLElement>) => {
+          const { inline, className, children, ...rest } = props
+          return !inline ? (
+            <pre className="bg-gray-100 dark:bg-gray-800 rounded-md p-4 overflow-x-auto my-4">
+              <code className={className} {...rest}>
+                {children}
+              </code>
+            </pre>
+          ) : (
+            <code className="bg-gray-100 dark:bg-gray-800 px-1 py-0.5 rounded text-sm" {...rest}>
+              {children}
+            </code>
+          )
+        },
+        // Custom styling for lists
+        ul: ({ children }) => <ul className="list-disc list-inside mb-4 space-y-1">{children}</ul>,
+        ol: ({ children }) => <ol className="list-decimal list-inside mb-4 space-y-1">{children}</ol>,
+        li: ({ children }) => <li className="leading-relaxed">{children}</li>,
+        // Custom styling for blockquotes
+        blockquote: ({ children }) => (
+          <blockquote className="border-l-4 border-gray-300 dark:border-gray-600 pl-4 italic my-4 text-gray-700 dark:text-gray-300">
+            {children}
+          </blockquote>
+        ),
+        // Custom styling for paragraphs
+        p: ({ children }) => <p className="mb-4 leading-relaxed">{children}</p>,
+        // Custom styling for links
+        a: ({ children, href }) => (
+          <a href={href} className="text-blue-600 dark:text-blue-400 hover:underline" target="_blank" rel="noopener noreferrer">
+            {children}
+          </a>
+        ),
+      }}
+    >
+      {text}
+    </ReactMarkdown>
+  )
 }
 
 export default function Chat() {
