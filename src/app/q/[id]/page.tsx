@@ -48,14 +48,8 @@ const renderMarkdown = (text: string) => {
         // Custom styling for code blocks
         code: (props: { inline?: boolean; className?: string; children?: React.ReactNode } & React.HTMLAttributes<HTMLElement>) => {
           const { inline, className, children, ...rest } = props
-          return !inline ? (
-            <pre className="bg-gray-100 dark:bg-gray-800 rounded-md p-4 overflow-x-auto my-4">
-              <code className={className} {...rest}>
-                {children}
-              </code>
-            </pre>
-          ) : (
-            <code className="bg-gray-100 dark:bg-gray-800 px-1 py-0.5 rounded text-sm" {...rest}>
+          return (
+            <code className={`bg-gray-100 dark:bg-gray-800 px-1 py-0.5 rounded text-sm ${className || ''}`} {...rest}>
               {children}
             </code>
           )
