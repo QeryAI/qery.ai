@@ -1,6 +1,8 @@
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
+
+@import 'highlight.js/styles/github.css';
  
 @layer base {
   :root {
@@ -108,4 +110,41 @@
     @apply border border-[hsl(var(--border-focus))] text-foreground transition-all duration-200 ease-in-out !important;
     outline: none !important;
   }
+}
+
+/* Syntax highlighting overrides for dark theme */
+.dark .hljs {
+  color: #e1e4e8;
+}
+
+.dark .hljs-keyword {
+  color: #ff7b72;
+}
+
+.dark .hljs-string {
+  color: #a5c9ea;
+}
+
+.dark .hljs-number {
+  color: #79c0ff;
+}
+
+.dark .hljs-comment {
+  color: #8b949e;
+}
+
+.dark .hljs-function {
+  color: #d2a8ff;
+}
+
+.dark .hljs-variable {
+  color: #ffa657;
+}
+
+.dark .hljs-operator {
+  color: #ff7b72;
+}
+
+.dark .hljs-type {
+  color: #ffa657;
 }
