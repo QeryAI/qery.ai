@@ -1,6 +1,6 @@
 "use client"
 import { useEffect, useRef, useState } from "react"
-import type React from "react"
+import React from "react"
 
 import { useRouter } from "next/navigation"
 import { useInitialQuery } from "@/context/InitialQueryContext"
@@ -15,10 +15,12 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import { LoginModal } from "@/components/auth/login-modal"
 import { SearchInput, getModelInfo } from "@/components/search-input"
 import { getProviderLogo, getModelLogo } from "@/components/model-logos"
+import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet-right"
 import { useParams } from "next/navigation"
 import ReactMarkdown from 'react-markdown'
 import rehypeHighlight from 'rehype-highlight'
 import remarkGfm from 'remark-gfm'
+import { Citation } from "@/components/citation"
 
 // Add type definition for message with model info
 interface MessageWithModelInfo {
@@ -29,10 +31,61 @@ interface MessageWithModelInfo {
   model_name?: string
   model_provider?: string
   web_search_used?: boolean
+  citations?: Array<{
+    url: string
+    title: string
+    content: string
+    score?: number
+  }>
 }
 
-// Markdown renderer with syntax highlighting
-const renderMarkdown = (text: string) => {
+// Markdown renderer with syntax highlighting and citation support
+const renderMarkdown = (text: string, citations?: Array<{ url: string; title: string; content: string; score?: number }>) => {
+  // Function to process text and replace citation patterns
+  const processTextWithCitations = (text: string) => {
+    if (!citations || citations.length === 0) {
+      return text
+    }
+
+    // Replace citation patterns like [1], [2], etc. with Citation components
+    const citationRegex = /\[(\d+)\]/g
+    const parts: (string | React.ReactElement)[] = []
+    let lastIndex = 0
+    let match
+
+    while ((match = citationRegex.exec(text)) !== null) {
+      // Add text before the citation
+      if (match.index > lastIndex) {
+        parts.push(text.slice(lastIndex, match.index))
+      }
+
+      const citationIndex = parseInt(match[1]) - 1 // Citations are 1-indexed in text, 0-indexed in array
+      const citation = citations[citationIndex]
+
+      if (citation) {
+        parts.push(
+          <Citation
+            key={`citation-${citationIndex}-${match.index}`}
+            citation={citation}
+            index={citationIndex}
+          />
+        )
+      } else {
+        // If citation not found, keep the original text
+        parts.push(match[0])
+      }
+
+      lastIndex = citationRegex.lastIndex
+    }
+
+    // Add remaining text
+    if (lastIndex < text.length) {
+      parts.push(text.slice(lastIndex))
+    }
+
+    return parts.length > 0 ? parts : text
+  }
+
   return (
     <ReactMarkdown
       remarkPlugins={[remarkGfm]}
@@ -65,7 +118,16 @@ const renderMarkdown = (text: string) => {
           </blockquote>
         ),
         // Custom styling for paragraphs
-        p: ({ children }) => <p className="mb-4 leading-relaxed">{children}</p>,
+        p: ({ children }) => {
+          // Process citations in paragraph text
+          const processedChildren = React.Children.map(children, (child) => {
+            if (typeof child === 'string') {
+              return processTextWithCitations(child)
+            }
+            return child
+          })
+          return <p className="mb-4 leading-relaxed">{processedChildren}</p>
+        },
         // Custom styling for links
         a: ({ children, href }) => (
           <a href={href} className="text-blue-600 dark:text-blue-400 hover:underline" target="_blank" rel="noopener noreferrer">
@@ -443,8 +505,8 @@ export default function Chat() {
   if (loading) {
     return (
       <div className="flex flex-col w-full max-w-2xl mx-auto stretch h-[100dvh]">
-        <div className="flex-1 overflow-y-auto pb-36 pt-24 px-4">
-          <div className="flex justify-center items-center h-full">
+        <div className="flex-1 overflow-y-auto pb-36 pt-24">
+          <div className="flex justify-center items-center h-full px-4">
             <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-blue-600"></div>
           </div>
         </div>
@@ -457,8 +519,8 @@ export default function Chat() {
     return (
       <>
         <div className="flex flex-col w-full max-w-2xl mx-auto stretch h-[100dvh]">
-          <div className="flex-1 overflow-y-auto pb-36 pt-24 px-4">
-            <div className="flex justify-center items-center h-full">
+          <div className="flex-1 overflow-y-auto pb-36 pt-24">
+            <div className="flex justify-center items-center h-full px-4">
               <div className="text-center space-y-4">
                 <div className="text-6xl mb-4">🔒</div>
                 <h1 className="text-2xl font-bold">Authentication Required</h1>
@@ -487,50 +549,52 @@ export default function Chat() {
   if (loadingChat) {
     return (
       <div className="flex flex-col w-full max-w-2xl mx-auto stretch h-[100dvh]">
-        <div className="flex-1 overflow-y-auto pb-36 pt-24 px-4 space-y-8">
-          {/* Skeleton for multiple user and assistant messages */}
-          <div className="flex justify-end">
-            <div className="bg-secondary rounded-2xl px-4 py-3 max-w-[80%]">
-              <Skeleton className="h-4 w-48" />
+        <div className="flex-1 overflow-y-auto pb-36 pt-24">
+          <div className="space-y-8 px-4">
+            {/* Skeleton for multiple user and assistant messages */}
+            <div className="flex justify-end">
+              <div className="bg-secondary rounded-2xl px-4 py-3 max-w-[80%]">
+                <Skeleton className="h-4 w-48" />
+              </div>
             </div>
-          </div>
 
-          <div className="flex justify-start">
-            <div className="w-full max-w-none space-y-3">
-              <Skeleton className="h-4 w-full" />
-              <Skeleton className="h-4 w-[90%]" />
-              <Skeleton className="h-4 w-[75%]" />
-              <Skeleton className="h-4 w-[85%]" />
+            <div className="flex justify-start">
+              <div className="w-full max-w-none space-y-3">
+                <Skeleton className="h-4 w-full" />
+                <Skeleton className="h-4 w-[90%]" />
+                <Skeleton className="h-4 w-[75%]" />
+                <Skeleton className="h-4 w-[85%]" />
+              </div>
             </div>
-          </div>
 
-          <div className="flex justify-end">
-            <div className="bg-secondary rounded-2xl px-4 py-3 max-w-[80%]">
-              <Skeleton className="h-4 w-64" />
+            <div className="flex justify-end">
+              <div className="bg-secondary rounded-2xl px-4 py-3 max-w-[80%]">
+                <Skeleton className="h-4 w-64" />
+              </div>
             </div>
-          </div>
 
-          <div className="flex justify-start">
-            <div className="w-full max-w-none space-y-3">
-              <Skeleton className="h-4 w-full" />
-              <Skeleton className="h-4 w-[95%]" />
-              <Skeleton className="h-4 w-[80%]" />
-              <Skeleton className="h-4 w-[70%]" />
-              <Skeleton className="h-4 w-[60%]" />
+            <div className="flex justify-start">
+              <div className="w-full max-w-none space-y-3">
+                <Skeleton className="h-4 w-full" />
+                <Skeleton className="h-4 w-[95%]" />
+                <Skeleton className="h-4 w-[80%]" />
+                <Skeleton className="h-4 w-[70%]" />
+                <Skeleton className="h-4 w-[60%]" />
+              </div>
             </div>
-          </div>
 
-          <div className="flex justify-end">
-            <div className="bg-secondary rounded-2xl px-4 py-3 max-w-[80%]">
-              <Skeleton className="h-4 w-56" />
+            <div className="flex justify-end">
+              <div className="bg-secondary rounded-2xl px-4 py-3 max-w-[80%]">
+                <Skeleton className="h-4 w-56" />
+              </div>
             </div>
-          </div>
 
-          <div className="flex justify-start">
-            <div className="w-full max-w-none space-y-3">
-              <Skeleton className="h-4 w-full" />
-              <Skeleton className="h-4 w-[88%]" />
-              <Skeleton className="h-4 w-[92%]" />
+            <div className="flex justify-start">
+              <div className="w-full max-w-none space-y-3">
+                <Skeleton className="h-4 w-full" />
+                <Skeleton className="h-4 w-[88%]" />
+                <Skeleton className="h-4 w-[92%]" />
+              </div>
             </div>
           </div>
         </div>
@@ -558,13 +622,14 @@ export default function Chat() {
 
   return (
     <>
-      <div className="flex flex-col w-full max-w-2xl mx-auto stretch h-[100dvh]">
+      <div className="flex flex-col w-full stretch h-[100dvh]">
         {/* Messages */}
-        <div className="flex-1 overflow-y-auto pb-36 pt-24 px-4">
-          {messages.map((message, index) => {
-            console.log("🎨 Rendering message:", message)
-            return (
-              <div key={message.id} className="mb-8">
+        <div className="flex-1 overflow-y-auto pb-36 pt-24">
+          <div className="max-w-2xl mx-auto">
+            {messages.map((message, index) => {
+              console.log("🎨 Rendering message:", message)
+              return (
+                <div key={message.id} className="mb-8 px-4">
                 {message.role === "user" ? (
                   <div className="flex justify-end">
                     <div className="bg-secondary prose prose-gray dark:prose-invert rounded-2xl px-4 py-3 max-w-[80%] break-words">
@@ -595,11 +660,83 @@ export default function Chat() {
                               {/* Model Name */}
                               <span className="font-medium">{messageModelInfo?.label || messageSettings.model}</span>
 
-                              {/* Web Search Tag */}
-                              {messageSettings.webSearch && (
-                                <span className="text-xs bg-blue-100 dark:bg-blue-900/30 text-blue-600 dark:text-blue-400 px-2 py-1 rounded-full">
-                                  Web Search
-                                </span>
+                              {/* Web Search Results Button */}
+                              {messageSettings.webSearch && (message as MessageWithModelInfo).citations && (message as MessageWithModelInfo).citations!.length > 0 && (
+                                <Sheet>
+                                  <SheetTrigger asChild>
+                                    <button className="text-xs bg-blue-100 dark:bg-blue-900/30 text-blue-600 dark:text-blue-400 px-2 py-1 rounded-full hover:bg-blue-200 dark:hover:bg-blue-900/50 transition-colors flex items-center gap-1">
+                                      <div className="flex -space-x-1">
+                                        {(message as MessageWithModelInfo).citations!.slice(0, 3).map((citation, index) => {
+                                          const domain = (() => {
+                                            try {
+                                              return new URL(citation.url).hostname.replace('www.', '')
+                                            } catch {
+                                              return citation.url
+                                            }
+                                          })()
+                                          const faviconUrl = `https://www.google.com/s2/favicons?domain=${domain}&sz=16`
+                                          return (
+                                            <img
+                                              key={index}
+                                              src={faviconUrl}
+                                              alt={domain}
+                                              className="w-3 h-3 rounded-full border border-white dark:border-gray-800"
+                                              onError={(e) => {
+                                                const target = e.target as HTMLImageElement
+                                                target.style.display = 'none'
+                                              }}
+                                            />
+                                          )
+                                        })}
+                                      </div>
+                                      <span>{(message as MessageWithModelInfo).citations!.length} web pages</span>
+                                    </button>
+                                  </SheetTrigger>
+                                  <SheetContent side="right" className="w-full sm:max-w-md flex flex-col p-0">
+                                    <SheetHeader className="flex-shrink-0 px-6 pt-6">
+                                      <SheetTitle>Web Search Results</SheetTitle>
+                                    </SheetHeader>
+                                    <div className="flex-1 overflow-y-auto px-6">
+                                      {(message as MessageWithModelInfo).citations!.map((citation, index) => {
+                                        const domain = (() => {
+                                          try {
+                                            return new URL(citation.url).hostname.replace('www.', '')
+                                          } catch {
+                                            return citation.url
+                                          }
+                                        })()
+                                        const faviconUrl = `https://www.google.com/s2/favicons?domain=${domain}&sz=32`
+                                        return (
+                                          <div
+                                            key={index}
+                                            className="cursor-pointer px-4 py-3 hover:bg-accent hover:text-accent-foreground transition-colors border-b-0 border-border rounded-xl"
+                                            onClick={() => window.open(citation.url, '_blank')}
+                                          >
+                                            <div className="font-medium text-sm line-clamp-2 mb-1">
+                                              {citation.title}
+                                            </div>
+                                            <div className="text-xs text-muted-foreground line-clamp-3 mb-2">
+                                              {citation.content}
+                                            </div>
+                                            <div className="flex items-center gap-2 text-xs text-muted-foreground">
+                                              <img
+                                                src={faviconUrl}
+                                                alt={domain}
+                                                className="w-4 h-4 rounded-full"
+                                                onError={(e) => {
+                                                  const target = e.target as HTMLImageElement
+                                                  target.style.display = 'none'
+                                                }}
+                                              />
+                                              <span className="truncate">{domain}</span>
+                                            </div>
+                                          </div>
+                                        )
+                                      })}
+                                      <div className="pb-6"></div>
+                                    </div>
+                                  </SheetContent>
+                                </Sheet>
                               )}
                             </>
                           )
@@ -607,7 +744,7 @@ export default function Chat() {
                       </div>
 
                       {/* Message Content */}
-                      <div className="text-foreground leading-relaxed">{renderMarkdown(message.content)}</div>
+                      <div className="text-foreground leading-relaxed">{renderMarkdown(message.content, (message as MessageWithModelInfo).citations)}</div>
                     </div>
                   </div>
                 )}
@@ -617,7 +754,7 @@ export default function Chat() {
 
           {/* Loading skeleton for assistant response - show when waiting for assistant response */}
           {shouldShowAssistantSkeleton && (
-            <div className="flex justify-start mb-8">
+            <div className="flex justify-start mb-8 px-4">
               <div className="w-full max-w-none space-y-3">
                 {/* Model info header skeleton - use streaming settings if available, otherwise current selection */}
                 <div className="flex items-center gap-2 mb-3">
@@ -662,7 +799,7 @@ export default function Chat() {
 
           {/* Error display */}
           {error && (
-            <div className="flex justify-start mb-8">
+            <div className="flex justify-start mb-8 px-4">
               <div className="bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 rounded-lg px-4 py-3 max-w-[80%]">
                 <div className="text-red-700 dark:text-red-300">
                   <strong>Error:</strong> {error.message}
@@ -672,6 +809,7 @@ export default function Chat() {
           )}
 
           <div ref={chatBottomRef} />
+          </div>
         </div>
 
         {/* Fixed input form container */}
