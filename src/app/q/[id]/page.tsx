@@ -174,10 +174,30 @@ export default function Chat() {
       webSearch: webSearchEnabled,
       model: selectedModel,
     },
-    onFinish: (message) => {
+    onFinish: async (message) => {
       console.log("✅ Chat finished with message:", message)
       // Clear streaming settings when response is complete
       setCurrentStreamingSettings(null)
+
+      // Fetch updated messages to get citations that were saved after streaming
+      try {
+        const response = await fetch(`/api/chat/${params.id}`, {
+          credentials: "include",
+          headers: {
+            "Cache-Control": "no-cache",
+          },
+        })
+        if (response.ok) {
+          const data = await response.json()
+          if (data.messages) {
+            console.log("📨 Updating messages with citations after streaming")
+            setMessages(data.messages)
+          }
+        }
+      } catch (error) {
+        console.error("❌ Error fetching updated messages for citations:", error)
+      }
+
       // Scroll to bottom when response is complete
       chatBottomRef.current?.scrollIntoView({ behavior: "smooth" })
     },
@@ -660,83 +680,91 @@ export default function Chat() {
                               {/* Model Name */}
                               <span className="font-medium">{messageModelInfo?.label || messageSettings.model}</span>
 
-                              {/* Web Search Results Button */}
-                              {messageSettings.webSearch && (message as MessageWithModelInfo).citations && (message as MessageWithModelInfo).citations!.length > 0 && (
-                                <Sheet>
-                                  <SheetTrigger asChild>
-                                    <button className="text-xs bg-blue-100 dark:bg-blue-900/30 text-blue-600 dark:text-blue-400 px-2 py-1 rounded-full hover:bg-blue-200 dark:hover:bg-blue-900/50 transition-colors flex items-center gap-1">
-                                      <div className="flex -space-x-1">
-                                        {(message as MessageWithModelInfo).citations!.slice(0, 3).map((citation, index) => {
-                                          const domain = (() => {
-                                            try {
-                                              return new URL(citation.url).hostname.replace('www.', '')
-                                            } catch {
-                                              return citation.url
-                                            }
-                                          })()
-                                          const faviconUrl = `https://www.google.com/s2/favicons?domain=${domain}&sz=16`
-                                          return (
-                                            <img
-                                              key={index}
-                                              src={faviconUrl}
-                                              alt={domain}
-                                              className="w-3 h-3 rounded-full border border-white dark:border-gray-800"
-                                              onError={(e) => {
-                                                const target = e.target as HTMLImageElement
-                                                target.style.display = 'none'
-                                              }}
-                                            />
-                                          )
-                                        })}
-                                      </div>
-                                      <span>{(message as MessageWithModelInfo).citations!.length} web pages</span>
-                                    </button>
-                                  </SheetTrigger>
-                                  <SheetContent side="right" className="w-full sm:max-w-md flex flex-col p-0">
-                                    <SheetHeader className="flex-shrink-0 px-6 pt-6">
-                                      <SheetTitle>Web Search Results</SheetTitle>
-                                    </SheetHeader>
-                                    <div className="flex-1 overflow-y-auto px-6">
-                                      {(message as MessageWithModelInfo).citations!.map((citation, index) => {
-                                        const domain = (() => {
-                                          try {
-                                            return new URL(citation.url).hostname.replace('www.', '')
-                                          } catch {
-                                            return citation.url
-                                          }
-                                        })()
-                                        const faviconUrl = `https://www.google.com/s2/favicons?domain=${domain}&sz=32`
-                                        return (
-                                          <div
-                                            key={index}
-                                            className="cursor-pointer px-4 py-3 hover:bg-accent hover:text-accent-foreground transition-colors border-b-0 border-border rounded-xl"
-                                            onClick={() => window.open(citation.url, '_blank')}
-                                          >
-                                            <div className="font-medium text-sm line-clamp-2 mb-1">
-                                              {citation.title}
-                                            </div>
-                                            <div className="text-xs text-muted-foreground line-clamp-3 mb-2">
-                                              {citation.content}
-                                            </div>
-                                            <div className="flex items-center gap-2 text-xs text-muted-foreground">
-                                              <img
-                                                src={faviconUrl}
-                                                alt={domain}
-                                                className="w-4 h-4 rounded-full"
-                                                onError={(e) => {
-                                                  const target = e.target as HTMLImageElement
-                                                  target.style.display = 'none'
-                                                }}
-                                              />
-                                              <span className="truncate">{domain}</span>
-                                            </div>
+                              {/* Web Search Label or Results Button */}
+                              {messageSettings.webSearch && (
+                                <>
+                                  {((message as MessageWithModelInfo).citations && (message as MessageWithModelInfo).citations!.length > 0) ? (
+                                    <Sheet>
+                                      <SheetTrigger asChild>
+                                        <button className="text-xs bg-blue-100 dark:bg-blue-900/30 text-blue-600 dark:text-blue-400 px-2 py-1 rounded-full hover:bg-blue-200 dark:hover:bg-blue-900/50 transition-colors flex items-center gap-1">
+                                          <div className="flex -space-x-1">
+                                            {(message as MessageWithModelInfo).citations!.slice(0, 3).map((citation, index) => {
+                                              const domain = (() => {
+                                                try {
+                                                  return new URL(citation.url).hostname.replace('www.', '')
+                                                } catch {
+                                                  return citation.url
+                                                }
+                                              })()
+                                              const faviconUrl = `https://www.google.com/s2/favicons?domain=${domain}&sz=16`
+                                              return (
+                                                <img
+                                                  key={index}
+                                                  src={faviconUrl}
+                                                  alt={domain}
+                                                  className="w-4 h-4 rounded-full border border-white dark:border-gray-800"
+                                                  onError={(e) => {
+                                                    const target = e.target as HTMLImageElement
+                                                    target.style.display = 'none'
+                                                  }}
+                                                />
+                                              )
+                                            })}
                                           </div>
-                                        )
-                                      })}
-                                      <div className="pb-6"></div>
-                                    </div>
-                                  </SheetContent>
-                                </Sheet>
+                                          <span>{(message as MessageWithModelInfo).citations!.length} web pages</span>
+                                        </button>
+                                      </SheetTrigger>
+                                      <SheetContent side="right" className="w-full sm:max-w-md flex flex-col p-0">
+                                        <SheetHeader className="flex-shrink-0 px-6 pt-6">
+                                          <SheetTitle>Web Search Results</SheetTitle>
+                                        </SheetHeader>
+                                        <div className="flex-1 overflow-y-auto px-6">
+                                          {(message as MessageWithModelInfo).citations!.map((citation, index) => {
+                                            const domain = (() => {
+                                              try {
+                                                return new URL(citation.url).hostname.replace('www.', '')
+                                              } catch {
+                                                return citation.url
+                                              }
+                                            })()
+                                            const faviconUrl = `https://www.google.com/s2/favicons?domain=${domain}&sz=32`
+                                            return (
+                                              <div
+                                                key={index}
+                                                className="cursor-pointer px-4 py-3 hover:bg-accent hover:text-accent-foreground transition-colors border-b-0 border-border rounded-xl"
+                                                onClick={() => window.open(citation.url, '_blank')}
+                                              >
+                                                <div className="font-medium text-sm line-clamp-2 mb-1">
+                                                  {citation.title}
+                                                </div>
+                                                <div className="text-xs text-muted-foreground line-clamp-3 mb-2">
+                                                  {citation.content}
+                                                </div>
+                                                <div className="flex items-center gap-2 text-xs text-muted-foreground">
+                                                  <img
+                                                    src={faviconUrl}
+                                                    alt={domain}
+                                                    className="w-4 h-4 rounded-full"
+                                                    onError={(e) => {
+                                                      const target = e.target as HTMLImageElement
+                                                      target.style.display = 'none'
+                                                    }}
+                                                  />
+                                                  <span className="truncate">{domain}</span>
+                                                </div>
+                                              </div>
+                                            )
+                                          })}
+                                          <div className="pb-6"></div>
+                                        </div>
+                                      </SheetContent>
+                                    </Sheet>
+                                  ) : (
+                                    <span className="text-xs bg-blue-100 dark:bg-blue-900/30 text-blue-600 dark:text-blue-400 px-2 py-1 rounded-full">
+                                      Web Search
+                                    </span>
+                                  )}
+                                </>
                               )}
                             </>
                           )
@@ -744,7 +772,9 @@ export default function Chat() {
                       </div>
 
                       {/* Message Content */}
-                      <div className="text-foreground leading-relaxed">{renderMarkdown(message.content, (message as MessageWithModelInfo).citations)}</div>
+                      <div className="text-foreground leading-relaxed">
+                        {renderMarkdown(message.content, (message as MessageWithModelInfo).citations)}
+                      </div>
                     </div>
                   </div>
                 )}

@@ -33,7 +33,7 @@ export function Citation({ citation, index }: CitationProps) {
       <Tooltip>
         <TooltipTrigger asChild>
           <button
-            className="inline-flex items-center justify-center w-6 h-6 rounded-full bg-gray-100 dark:bg-gray-800 hover:bg-gray-200 dark:hover:bg-gray-700 transition-colors cursor-pointer"
+            className="inline-flex items-center justify-center w-5 h-5 rounded-full bg-gray-100 dark:bg-gray-800 hover:bg-gray-200 dark:hover:bg-gray-700 transition-colors cursor-pointer"
             onClick={() => window.open(citation.url, '_blank')}
           >
             <img
@@ -53,7 +53,10 @@ export function Citation({ citation, index }: CitationProps) {
           </button>
         </TooltipTrigger>
         <TooltipContent side="top" className="max-w-sm p-0">
-          <Card className="border-0 shadow-lg">
+          <Card
+            className="border-0 shadow-lg cursor-pointer hover:shadow-xl transition-shadow"
+            onClick={() => window.open(citation.url, '_blank')}
+          >
             <CardHeader className="pb-2">
               <CardTitle className="text-sm font-medium line-clamp-2">
                 {citation.title}
@@ -67,7 +70,7 @@ export function Citation({ citation, index }: CitationProps) {
                 <img
                   src={faviconUrl}
                   alt={domain}
-                  className="w-3 h-3 rounded-full"
+                  className="w-4 h-4 rounded-full"
                   onError={(e) => {
                     const target = e.target as HTMLImageElement
                     target.style.display = 'none'
