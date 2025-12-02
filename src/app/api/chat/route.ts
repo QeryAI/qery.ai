@@ -129,6 +129,97 @@ function getModelProvider(modelId: string) {
   }
 }
 
+// Cost calculation function based on provider and model
+function calculateCosts(
+  providerName: string,
+  modelName: string,
+  inputTokens: number,
+  outputTokens: number
+): { inputCost: number; outputCost: number; totalCost: number } {
+  // Convert tokens to millions for pricing
+  const inputTokensInMillions = inputTokens / 1_000_000
+  const outputTokensInMillions = outputTokens / 1_000_000
+
+  let inputCostPerMillion = 0
+  let outputCostPerMillion = 0
+
+  switch (providerName) {
+    case "OpenAI":
+      if (modelName.includes("gpt-4o")) {
+        inputCostPerMillion = 2.50
+        outputCostPerMillion = 10.00
+      } else if (modelName.includes("gpt-4o-mini")) {
+        inputCostPerMillion = 0.15
+        outputCostPerMillion = 0.60
+      } else if (modelName.includes("gpt-4")) {
+        inputCostPerMillion = 30.00
+        outputCostPerMillion = 60.00
+      } else if (modelName.includes("gpt-3.5")) {
+        inputCostPerMillion = 0.50
+        outputCostPerMillion = 1.50
+      } else {
+        // Default GPT-4o pricing
+        inputCostPerMillion = 2.50
+        outputCostPerMillion = 10.00
+      }
+      break
+
+    case "Anthropic":
+      if (modelName.includes("claude-3-5-sonnet")) {
+        inputCostPerMillion = 3.00
+        outputCostPerMillion = 15.00
+      } else if (modelName.includes("claude-3-haiku")) {
+        inputCostPerMillion = 0.25
+        outputCostPerMillion = 1.25
+      } else if (modelName.includes("claude-3-sonnet")) {
+        inputCostPerMillion = 3.00
+        outputCostPerMillion = 15.00
+      } else {
+        // Default Claude pricing
+        inputCostPerMillion = 3.00
+        outputCostPerMillion = 15.00
+      }
+      break
+
+    case "xAI":
+      // Grok pricing (similar to GPT-4 level)
+      inputCostPerMillion = 2.50
+      outputCostPerMillion = 10.00
+      break
+
+    case "Mistral":
+      if (modelName.includes("large")) {
+        inputCostPerMillion = 2.00
+        outputCostPerMillion = 6.00
+      } else {
+        inputCostPerMillion = 0.25
+        outputCostPerMillion = 0.25
+      }
+      break
+
+    case "DeepSeek":
+      inputCostPerMillion = 0.14
+      outputCostPerMillion = 0.28
+      break
+
+    default:
+      // Default pricing
+      inputCostPerMillion = 1.00
+      outputCostPerMillion = 2.00
+      break
+  }
+
+  const inputCost = inputTokensInMillions * inputCostPerMillion
+  const outputCost = outputTokensInMillions * outputCostPerMillion
+  const totalCost = inputCost + outputCost
+
+  return {
+    inputCost: Math.round(inputCost * 1_000_000) / 1_000_000, // Round to 6 decimal places
+    outputCost: Math.round(outputCost * 1_000_000) / 1_000_000,
+    totalCost: Math.round(totalCost * 1_000_000) / 1_000_000,
+  }
+}
+
 // Helper function to ensure chat exists and user has access
 async function ensureChatExists(
   request: Request,
@@ -242,6 +333,11 @@ async function saveMessageToDatabase(
     processingTimeMs?: number
     generationTimeMs?: number
     tokenCount?: number
+    inputTokens?: number
+    outputTokens?: number
+    inputCost?: number
+    outputCost?: number
+    totalCost?: number
     citations?: Array<{
       url: string
       title: string
@@ -304,6 +400,11 @@ async function saveMessageToDatabase(
       messageData.processing_time_ms = params.processingTimeMs
       messageData.generation_time_ms = params.generationTimeMs
       messageData.token_count = params.tokenCount
+      messageData.input_tokens = params.inputTokens
+      messageData.output_tokens = params.outputTokens
+      messageData.input_cost = params.inputCost
+      messageData.output_cost = params.outputCost
+      messageData.total_cost = params.totalCost
       messageData.citations = params.citations || []
     }
 
@@ -538,8 +639,35 @@ Based on these search results, please provide a comprehensive answer to the user
           console.log("✅ AI generation finished")
           console.log("⏱️ Processing time:", processingTime, "ms")
           console.log("⏱️ Generation time:", generationTime, "ms")
-          console.log("📊 Token count:", finishResult.usage?.totalTokens)
+          console.log("📊 Token usage:", {
+            promptTokens: finishResult.usage?.promptTokens,
+            completionTokens: finishResult.usage?.completionTokens,
+            totalTokens: finishResult.usage?.totalTokens,
+          })
           console.log("📝 Response length:", finishResult.text?.length)
+
+          if (!finishResult.text) {
+            console.error("❌ No text in finish result")
+            return
+          }
+
+          // Calculate costs
+          const inputTokens = finishResult.usage?.promptTokens || 0
+          const outputTokens = finishResult.usage?.completionTokens || 0
+          const { inputCost, outputCost, totalCost } = calculateCosts(
+            providerName,
+            model,
+            inputTokens,
+            outputTokens
+          )
+
+          console.log("💰 Cost calculation:", {
+            inputTokens,
+            outputTokens,
+            inputCost,
+            outputCost,
+            totalCost,
+          })
 
           // Log assistant message completion with settings
           console.log("🤖 Assistant message completed with settings:", {
@@ -549,13 +677,11 @@ Based on these search results, please provide a comprehensive answer to the user
             processingTime: processingTime + "ms",
             generationTime: generationTime + "ms",
             tokenCount: finishResult.usage?.totalTokens,
+            inputTokens,
+            outputTokens,
+            totalCost,
             responseLength: finishResult.text?.length,
           })
-
-          if (!finishResult.text) {
-            console.error("❌ No text in finish result")
-            return
-          }
 
           // Save assistant message to database
           console.log("💾 Saving assistant message to database...")
@@ -572,6 +698,11 @@ Based on these search results, please provide a comprehensive answer to the user
             processingTimeMs: processingTime,
             generationTimeMs: generationTime,
             tokenCount: finishResult.usage?.totalTokens,
+            inputTokens,
+            outputTokens,
+            inputCost,
+            outputCost,
+            totalCost,
             citations: citations.length > 0 ? citations : undefined,
           })
 
