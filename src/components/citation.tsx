@@ -3,6 +3,7 @@
 import React from "react"
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
+import { getDomain } from "@/lib/url"
 
 interface CitationProps {
   citation: {
@@ -15,16 +16,6 @@ interface CitationProps {
 }
 
 export function Citation({ citation, index }: CitationProps) {
-  // Extract domain from URL for favicon
-  const getDomain = (url: string) => {
-    try {
-      const domain = new URL(url).hostname
-      return domain.replace('www.', '')
-    } catch {
-      return url
-    }
-  }
-
   const domain = getDomain(citation.url)
   const faviconUrl = `https://www.google.com/s2/favicons?domain=${domain}&sz=32`
 
