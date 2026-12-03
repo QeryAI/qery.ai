@@ -21,6 +21,8 @@ import ReactMarkdown from 'react-markdown'
 import rehypeHighlight from 'rehype-highlight'
 import remarkGfm from 'remark-gfm'
 import { Citation } from "@/components/citation"
+import { splitCitations } from "@/lib/citations"
+import { getDomain } from "@/lib/url"
 
 // Add type definition for message with model info
 interface MessageWithModelInfo {
@@ -41,49 +43,23 @@ interface MessageWithModelInfo {
 
 // Markdown renderer with syntax highlighting and citation support
 const renderMarkdown = (text: string, citations?: Array<{ url: string; title: string; content: string; score?: number }>) => {
-  // Function to process text and replace citation patterns
+  // Replace citation patterns like [1], [2], etc. with Citation components
   const processTextWithCitations = (text: string) => {
     if (!citations || citations.length === 0) {
       return text
     }
 
-    // Replace citation patterns like [1], [2], etc. with Citation components
-    const citationRegex = /\[(\d+)\]/g
-    const parts: (string | React.ReactElement)[] = []
-    let lastIndex = 0
-    let match
-
-    while ((match = citationRegex.exec(text)) !== null) {
-      // Add text before the citation
-      if (match.index > lastIndex) {
-        parts.push(text.slice(lastIndex, match.index))
-      }
-
-      const citationIndex = parseInt(match[1]) - 1 // Citations are 1-indexed in text, 0-indexed in array
-      const citation = citations[citationIndex]
-
-      if (citation) {
-        parts.push(
-          <Citation
-            key={`citation-${citationIndex}-${match.index}`}
-            citation={citation}
-            index={citationIndex}
-          />
-        )
-      } else {
-        // If citation not found, keep the original text
-        parts.push(match[0])
-      }
-
-      lastIndex = citationRegex.lastIndex
-    }
-
-    // Add remaining text
-    if (lastIndex < text.length) {
-      parts.push(text.slice(lastIndex))
-    }
-
-    return parts.length > 0 ? parts : text
+    return splitCitations(text, citations).map((segment) =>
+      segment.type === "citation" ? (
+        <Citation
+          key={`citation-${segment.index}-${segment.offset}`}
+          citation={segment.citation}
+          index={segment.index}
+        />
+      ) : (
+        segment.text
+      ),
+    )
   }
 
   return (
@@ -701,13 +677,7 @@ export default function Chat() {
                                         <button className="text-xs bg-blue-100 dark:bg-blue-900/30 text-blue-600 dark:text-blue-400 px-2 py-1 rounded-full hover:bg-blue-200 dark:hover:bg-blue-900/50 transition-colors flex items-center gap-1">
                                           <div className="flex -space-x-1">
                                             {(message as MessageWithModelInfo).citations!.slice(0, 3).map((citation, index) => {
-                                              const domain = (() => {
-                                                try {
-                                                  return new URL(citation.url).hostname.replace('www.', '')
-                                                } catch {
-                                                  return citation.url
-                                                }
-                                              })()
+                                              const domain = getDomain(citation.url)
                                               const faviconUrl = `https://www.google.com/s2/favicons?domain=${domain}&sz=16`
                                               return (
                                                 <img
@@ -732,13 +702,7 @@ export default function Chat() {
                                         </SheetHeader>
                                         <div className="flex-1 overflow-y-auto px-6">
                                           {(message as MessageWithModelInfo).citations!.map((citation, index) => {
-                                            const domain = (() => {
-                                              try {
-                                                return new URL(citation.url).hostname.replace('www.', '')
-                                              } catch {
-                                                return citation.url
-                                              }
-                                            })()
+                                            const domain = getDomain(citation.url)
                                             const faviconUrl = `https://www.google.com/s2/favicons?domain=${domain}&sz=32`
                                             return (
                                               <div
